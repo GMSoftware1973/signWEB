@@ -66,6 +66,8 @@ const OPERACIONES = {
   abrir_sfg: (texto) => JSON.parse(puente.abrir_sfg(texto)),
   nueva_plantilla: (clave) => JSON.parse(puente.nueva_plantilla(clave)),
   cambiar: (cambios) => JSON.parse(puente.cambiar(JSON.stringify(cambios))),
+  estado: () => JSON.parse(puente.estado()),
+  corregir: (permitir) => JSON.parse(puente.corregir(Boolean(permitir))),
   async generar() {
     let salida = JSON.parse(puente.generar());
     if (salida.necesita) {

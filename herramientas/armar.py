@@ -4,7 +4,7 @@
 
 - Copia web/ (página, estilos, worker).
 - Empaqueta motor/ (core + fuentes + pictogramas) y web/py/ (puente y ajustes) en dist/motor.zip.
-- Copia los ejemplos .sfg.
+- Copia los ejemplos .sfg y las fuentes (para el selector de fuentes).
 - Baja de PyPI las dos ruedas que no trae Pyodide (ezdxf y uharfbuzz) y comprueba su SHA-256.
 
 Pyodide y sus librerías (numpy, shapely, Pillow, fontTools, OpenCV) se cargan desde cdn.jsdelivr.net.
@@ -66,6 +66,10 @@ def armar() -> Path:
     shutil.copytree(RAIZ / "web", DIST, ignore=shutil.ignore_patterns("py", "__pycache__"))
     _zip_motor(DIST / "motor.zip")
     shutil.copytree(RAIZ / "ejemplos", DIST / "ejemplos")
+    # Las fuentes también sueltas, para mostrar cada nombre con su letra en el selector de fuentes.
+    (DIST / "fuentes").mkdir()
+    for fuente in sorted((RAIZ / "motor" / "data" / "fonts").glob("*.ttf")):
+        shutil.copy2(fuente, DIST / "fuentes" / fuente.name)
     (DIST / "ruedas").mkdir()
     for nombre in RUEDAS:
         shutil.copy2(_rueda(nombre), DIST / "ruedas" / nombre)

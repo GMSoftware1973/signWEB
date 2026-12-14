@@ -3,68 +3,136 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SignWEB · prueba técnica</title>
+  <title>SignWEB · Carteles calados para plasma, láser y CNC</title>
   <link rel="stylesheet" href="estilos.css">
 </head>
 <body>
-  <header>
-    <h1>SignWEB <span>prueba técnica · Etapa 0</span></h1>
+  <header class="barra">
+    <h1>SignWEB</h1>
+    <nav class="acciones">
+      <button id="btn-nuevo" disabled>Nuevo</button>
+      <label class="boton archivo apagado" id="btn-abrir">Abrir…
+        <input id="abrir" type="file" accept=".sfg,application/json" disabled>
+      </label>
+      <button id="btn-guardar" disabled>Guardar .sfg</button>
+      <div class="menu" id="menu-exportar">
+        <button id="btn-exportar" class="principal" disabled aria-haspopup="true" aria-expanded="false">Exportar ▾</button>
+        <div class="desplegable" role="menu" hidden>
+          <button data-formato="dxf-r12" role="menuitem">DXF R12 <small>(FastCAM, AutoCAD)</small></button>
+          <button data-formato="dxf-r2010" role="menuitem">DXF R2010</button>
+          <button data-formato="svg" role="menuitem">SVG</button>
+          <div class="fila-png">
+            <button data-formato="png" role="menuitem">PNG</button>
+            <label>ancho <input id="ancho-png" type="text" inputmode="numeric" value="2000"> px</label>
+          </div>
+        </div>
+      </div>
+    </nav>
     <p id="estado" role="status">Cargando el motor…</p>
   </header>
 
   <main>
-    <section class="panel" aria-label="Diseño">
-      <h2>Diseño</h2>
-      <label>Ejemplo
-        <select id="ejemplo" disabled>
-          <option value="">Elegí un ejemplo…</option>
-          <option>OB8</option>
-          <option>Familiar</option>
-          <option>Monograma</option>
-          <option>Medallon-golf</option>
-          <option>Estancia-con-logo</option>
-        </select>
-      </label>
-      <label>Plantilla nueva
-        <select id="plantilla" disabled><option value="">Elegí una plantilla…</option></select>
-      </label>
-      <label class="archivo">Abrir .sfg…
-        <input id="abrir" type="file" accept=".sfg,application/json" disabled>
-      </label>
+    <aside class="panel" id="panel" aria-label="Propiedades del cartel">
+      <section class="tarjeta">
+        <h2>Modelo</h2>
+        <button class="eleccion" id="btn-modelo" disabled>
+          <img id="img-modelo" alt=""><span><strong id="nombre-modelo">—</strong><small>Cambiar modelo…</small></span>
+        </button>
+      </section>
 
-      <h2>Texto y medidas</h2>
-      <label>Texto <input id="text" type="text" disabled></label>
-      <label>Subtítulo <input id="subtitle" type="text" disabled></label>
-      <label>Fuente <select id="font" disabled></select></label>
-      <div class="fila">
-        <label>Ancho (mm) <input id="width" type="text" inputmode="decimal" disabled></label>
-        <label>Alto (mm) <input id="height" type="text" inputmode="decimal" disabled></label>
-      </div>
-      <button id="generar" class="principal" disabled>Generar</button>
+      <details open>
+        <summary>Marco y medidas</summary>
+        <button class="eleccion" id="btn-marco" disabled>
+          <img id="img-marco" alt=""><span><strong id="nombre-marco">—</strong><small>Cambiar forma…</small></span>
+        </button>
+        <div class="campos" data-campos="width=Ancho (mm)|height=Alto (mm)|thickness=Espesor (mm)"></div>
+      </details>
 
-      <h2>Exportar</h2>
-      <div class="botones">
-        <button data-formato="dxf-r12" disabled>DXF R12</button>
-        <button data-formato="dxf-r2010" disabled>DXF R2010</button>
-        <button data-formato="svg" disabled>SVG</button>
-        <button data-formato="png" disabled>PNG</button>
-        <button id="guardar" disabled>Guardar .sfg</button>
-      </div>
-    </section>
+      <details open>
+        <summary>Texto principal</summary>
+        <label class="campo">Texto <input data-campo="text" type="text" maxlength="200"></label>
+        <div class="campo">Fuente <div class="fuente" data-fuente="font"></div></div>
+        <div class="campos" data-campos="text_scale_pct=Escala (%)|text_rotation=Giro (°)|text_dx=Despl. X (%)|text_dy=Despl. Y (%)"></div>
+        <button class="secundario" data-restablecer="text">Restablecer posición</button>
+      </details>
+
+      <details>
+        <summary>Texto secundario</summary>
+        <label class="campo">Texto <input data-campo="subtitle" type="text" maxlength="200"></label>
+        <div class="campo">Fuente <div class="fuente" data-fuente="subtitle_font" data-igual="Igual a la principal"></div></div>
+        <div class="campos" data-campos="subtitle_scale_pct=Escala (%)|subtitle_rotation=Giro (°)|subtitle_dx=Despl. X (%)|subtitle_dy=Despl. Y (%)"></div>
+        <button class="secundario" data-restablecer="subtitle">Restablecer posición</button>
+      </details>
+
+      <details id="seccion-adorno">
+        <summary>Adorno de la plantilla</summary>
+        <label class="casilla"><input data-campo="template_ornament" type="checkbox"> Mostrar el adorno</label>
+        <div class="campos" data-campos="ornament_scale_pct=Escala (%)|ornament_rotation=Giro (°)|ornament_dx=Despl. X (%)|ornament_dy=Despl. Y (%)"></div>
+        <button class="secundario" data-restablecer="ornament">Restablecer posición</button>
+      </details>
+
+      <details>
+        <summary>Tipografía general</summary>
+        <div class="campos" data-campos="cap_height_mm=Mayúscula base (mm)|tracking_percent=Espaciado extra (%)"></div>
+        <label class="casilla"><input data-campo="shaping" type="checkbox"> Kerning y ligaduras</label>
+      </details>
+
+      <details>
+        <summary>Composición</summary>
+        <label class="campo">Tipo de cartel
+          <select data-campo="mode"><option value="cutout">Calado</option><option value="relief">Relieve</option></select>
+        </label>
+        <label class="casilla"><input data-campo="border" type="checkbox"> Borde decorativo</label>
+      </details>
+
+      <details>
+        <summary>Perforaciones de fijación</summary>
+        <label class="casilla"><input data-campo="mounting_holes" type="checkbox"> Agujeros de fijación</label>
+        <div class="campos" data-campos="mounting_count=Cantidad|hole_diameter_mm=Diámetro (mm)"></div>
+      </details>
+
+      <details>
+        <summary>Ajustes de corte</summary>
+        <label class="casilla"><input data-campo="automatic_bridges" type="checkbox"> Puentes automáticos</label>
+        <label class="campo">Puentes por isla (calado)
+          <select data-campo="bridge_mode">
+            <option value="auto">Automático</option><option value="1">1 por isla</option><option value="2">2 por isla</option>
+          </select>
+        </label>
+        <div class="campos" data-campos="bridge_width_mm=Puente (mm)"></div>
+      </details>
+
+      <details class="rendimiento">
+        <summary>Rendimiento</summary>
+        <table id="mediciones"><tbody></tbody></table>
+        <p class="nota">Medido en este navegador. La descarga cuenta solo lo que viajó por la red.</p>
+      </details>
+    </aside>
 
     <section class="vista" aria-label="Vista previa">
-      <div id="vista"><p class="vacio">La vista previa aparece después de generar.</p></div>
-      <p id="datos"></p>
-      <ul id="avisos"></ul>
-    </section>
-
-    <section class="panel" aria-label="Mediciones">
-      <h2>Mediciones</h2>
-      <table id="mediciones"><tbody></tbody></table>
-      <p class="nota">Tiempos medidos en este navegador. La descarga cuenta solo lo que viajó por la red
-        (lo que estaba en la caché suma 0).</p>
+      <p id="datos" class="datos"></p>
+      <div id="lienzo"><p class="vacio">Cargando el motor de SignForge…</p></div>
+      <div class="leyenda" aria-hidden="true">
+        <span><i class="chapa"></i>Chapa</span><span><i class="puente"></i>Puentes</span><span><i class="aviso"></i>Avisos</span>
+      </div>
+      <div id="avisos" hidden>
+        <ul></ul>
+        <div class="corregir">
+          <button id="btn-corregir" class="secundario">Corregir automáticamente</button>
+          <label class="casilla"><input id="permitir-medidas" type="checkbox"> Permitir cambiar medidas</label>
+        </div>
+      </div>
     </section>
   </main>
+
+  <dialog id="dialogo-galeria" aria-labelledby="titulo-galeria">
+    <header>
+      <h2 id="titulo-galeria"></h2>
+      <button class="cerrar" data-cerrar aria-label="Cerrar">✕</button>
+    </header>
+    <nav class="categorias" role="tablist"></nav>
+    <div class="grilla"></div>
+  </dialog>
 
   <script src="app.js"></script>
 </body>

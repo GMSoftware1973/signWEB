@@ -1,4 +1,4 @@
-"""Prueba de la Etapa 0: el motor de SignForge corriendo en Chromium con Pyodide.
+"""Prueba del editor web: el motor de SignForge corriendo en Chromium con Pyodide.
 
     python pruebas/prueba_navegador.py
 
@@ -10,7 +10,8 @@ y acceso a cdn.jsdelivr.net (de ahí se baja Pyodide).
 3. Con cada ejemplo: genera el cartel y exporta DXF R12, DXF R2010, SVG y PNG desde el navegador.
 4. Genera lo mismo con Python de escritorio (el mismo motor/) y compara cada archivo: DXF y SVG por
    geometría (desvío máximo 0,01 mm), PNG por píxeles (máximo 0,1 % distintos).
-5. Vuelve a abrir la página para medir el arranque con la caché.
+5. Recorre el editor (modelo, marco, campos, fuente, avisos, corrección, guardar, exportar).
+6. Vuelve a abrir la página para medir el arranque con la caché.
 
 Deja los archivos y resultado.json en pruebas/salida/. Sale con error si algo no coincide.
 """
@@ -68,20 +69,21 @@ def esperar_motor(pagina) -> None:
         raise SystemExit("El motor no cargó en el navegador: " + error)
 
 
-def generar_en_navegador(pagina, nombre: str, cambios: dict | None = None) -> dict:
-    datos = pagina.evaluate("""async ([nombre, cambios]) => {
-        const texto = await (await fetch(`ejemplos/${nombre}.sfg`)).text();
-        await window.signweb.abrir(texto, nombre);
-        const t0 = performance.now();
-        if (cambios) {
-            // Como lo haría una persona: escribe en el formulario (con coma decimal) y toca Generar.
-            for (const [campo, valor] of Object.entries(cambios)) {
-                document.getElementById(campo).value = typeof valor === "number" ? String(valor).replace(".", ",") : valor;
-            }
-            await window.signweb.generar();
-        }
-        return { ...window.signweb.ultimo, total_ms: performance.now() - t0, svg: undefined };
-    }""", [nombre, cambios])
+def editar_como_persona(pagina, cambios: dict) -> None:
+    """Escribe en el formulario como lo haría una persona (coma decimal; la fuente con su selector) y
+    espera que la página recalcule sola."""
+    for campo, valor in cambios.items():
+        if campo in ("font", "subtitle_font"):
+            pagina.click(f'[data-fuente="{campo}"] > button')
+            pagina.click(f'[data-fuente="{campo}"] li:text-is("{valor}")')
+        else:
+            texto = str(valor).replace(".", ",") if isinstance(valor, float) else str(valor)
+            pagina.fill(f'[data-campo="{campo}"]', texto)
+    pagina.wait_for_timeout(450)  # la página espera 350 ms después de la última tecla
+    pagina.evaluate("window.signweb.esperar()")
+
+
+def exportar_en_navegador(pagina) -> dict:
     archivos = {}
     for formato in FORMATOS:
         archivos[formato] = pagina.evaluate("""async (formato) => {
@@ -92,8 +94,126 @@ def generar_en_navegador(pagina, nombre: str, cambios: dict | None = None) -> di
             }
             return { b64: btoa(binario), ms };
         }""", formato)
-    datos["archivos"] = archivos
+    return archivos
+
+
+def generar_en_navegador(pagina, nombre: str, cambios: dict | None = None) -> dict:
+    pagina.evaluate("""async (nombre) => {
+        const texto = await (await fetch(`ejemplos/${nombre}.sfg`)).text();
+        await window.signweb.abrir(texto, nombre);
+    }""", nombre)
+    t0 = time.perf_counter()
+    if cambios:
+        editar_como_persona(pagina, cambios)
+    datos = pagina.evaluate("({ ...window.signweb.ultimo, svg: undefined })")
+    datos["total_ms"] = (time.perf_counter() - t0) * 1000
+    datos["archivos"] = exportar_en_navegador(pagina)
     return datos
+
+
+def probar_interfaz(pagina) -> list[str]:
+    """Recorrido del editor: modelo, marco, campos, fuente, avisos, corrección, guardar y exportar."""
+    problemas = []
+
+    def revisar(condicion, texto):
+        if not condicion:
+            problemas.append("Interfaz: " + texto)
+
+    datos = lambda: pagina.evaluate("window.signweb.datos")
+    ultimo = lambda: pagina.evaluate("({ ...window.signweb.ultimo, svg: undefined })")
+    esperar = lambda: pagina.evaluate("window.signweb.esperar()")
+    pagina.on("dialog", lambda d: d.accept())
+    pagina.evaluate("document.querySelectorAll('#panel details').forEach((d) => { d.open = true; })")
+
+    # Modelo desde la galería (categoría distinta de «Todos»).
+    pagina.click("#btn-modelo")
+    pagina.click("#dialogo-galeria .categorias button:nth-child(3)")
+    boton = pagina.locator("#dialogo-galeria .grilla button").nth(1)
+    nombre_modelo = boton.inner_text()
+    boton.click()
+    pagina.wait_for_function("!document.getElementById('dialogo-galeria').open")
+    pagina.wait_for_timeout(100)
+    esperar()
+    revisar(pagina.inner_text("#nombre-modelo") == nombre_modelo, f"no cambió al modelo {nombre_modelo!r}")
+    revisar("<path" in pagina.inner_html("#lienzo"), "la vista previa quedó vacía al cambiar de modelo")
+
+    # Marco desde la galería.
+    pagina.click("#btn-marco")
+    pagina.click("#dialogo-galeria .categorias button:nth-child(2)")
+    marco = pagina.locator("#dialogo-galeria .grilla button:not([aria-current])").first
+    nombre_marco = marco.inner_text()
+    marco.click()
+    pagina.wait_for_timeout(100)
+    esperar()
+    revisar(datos()["frame"] and pagina.inner_text("#nombre-marco").startswith(nombre_marco),
+            f"no cambió al marco {nombre_marco!r}")
+
+    # Número con coma decimal, fuera de rango y con letras.
+    editar_como_persona(pagina, {"width": 512.5, "text": "PRUEBA"})
+    revisar(datos()["width"] == 512.5 and datos()["text"] == "PRUEBA", "no tomó el ancho con coma o el texto")
+    revisar(abs(ultimo()["ancho"] - 512.5) < 0.01, f"el cartel no mide 512,5 de ancho ({ultimo()['ancho']})")
+    pagina.fill('[data-campo="width"]', "abc")
+    revisar(pagina.locator('.numero:has([data-campo="width"]).invalido').count() == 1, "«abc» no se marcó como inválido")
+    revisar("número" in pagina.inner_text("#estado"), "«abc» no avisó")
+    pagina.fill('[data-campo="width"]', "99999")
+    revisar("entre" in pagina.inner_text("#estado"), "un ancho fuera de rango no avisó")
+    pagina.fill('[data-campo="width"]', "400")
+    pagina.wait_for_timeout(450)
+    esperar()
+    revisar(datos()["width"] == 400, "no volvió a tomar un ancho válido")
+
+    # Botones − / + y campo automático (vacío = automático).
+    antes = datos()["thickness"]
+    pagina.click('.numero:has([data-campo="thickness"]) button[aria-label="Más"]')
+    pagina.wait_for_timeout(100)
+    esperar()
+    revisar(datos()["thickness"] > antes, "el botón + no subió el espesor")
+    pagina.fill('[data-campo="cap_height_mm"]', "")
+    pagina.wait_for_timeout(450)
+    esperar()
+    revisar(datos()["cap_height_mm"] is None, "vaciar la mayúscula no la dejó en automático")
+    revisar(pagina.get_attribute('[data-campo="cap_height_mm"]', "placeholder").startswith("Auto ("),
+            "el campo automático no muestra el valor calculado")
+
+    # Fuente con el selector.
+    editar_como_persona(pagina, {"font": "Bebas Neue"})
+    revisar(datos()["font"] == "Bebas Neue", "el selector de fuentes no cambió la fuente")
+
+    # Avisos y corrección automática: un cartel chico con texto largo.
+    editar_como_persona(pagina, {"width": 150.0, "height": 80.0, "text": "TEXTO MUY LARGO PARA PROBAR"})
+    if ultimo()["avisos"] or ultimo()["bloqueo"]:
+        revisar(pagina.is_visible("#avisos"), "hay avisos pero no se muestran")
+        espaciado = datos()["tracking_percent"]
+        pagina.check("#permitir-medidas")
+        pagina.click("#btn-corregir")
+        pagina.wait_for_timeout(100)
+        esperar()
+        revisar(pagina.inner_text("#estado") != "Buscando correcciones…", "la corrección no terminó")
+        revisar(datos()["tracking_percent"] > espaciado, "Corregir no cambió nada (en escritorio sube el espaciado)")
+    else:
+        problemas.append("Interfaz: el cartel chico con texto largo no dio avisos (no se probó Corregir)")
+
+    # Guardar .sfg y exportar desde los botones (descargas reales).
+    with pagina.expect_download() as descarga:
+        pagina.click("#btn-guardar")
+    revisar(descarga.value.suggested_filename.endswith(".sfg"), "Guardar no bajó un .sfg")
+    sfg = Path(descarga.value.path()).read_text(encoding="utf-8")
+    revisar("TEXTO MUY LARGO" in sfg or datos()["text"] in sfg, "el .sfg guardado no tiene el texto")
+    if not ultimo()["bloqueo"]:
+        pagina.click("#btn-exportar")
+        with pagina.expect_download() as descarga:
+            pagina.click('[data-formato="dxf-r12"]')
+        revisar(descarga.value.suggested_filename.endswith(".dxf"), "Exportar no bajó un .dxf")
+
+    revisar(not pagina.is_visible("#menu-exportar .desplegable"), "el menú Exportar quedó abierto")
+    pagina.screenshot(path=str(SALIDA / "editor.png"))
+
+    # Al recargar, vuelve el último diseño.
+    texto = datos()["text"]
+    pagina.reload()
+    esperar_motor(pagina)
+    revisar(datos()["text"] == texto, "al recargar no se recuperó el último diseño")
+    return problemas
 
 
 def generar_en_escritorio(nombre: str, cambios: dict | None = None) -> dict:
@@ -197,7 +317,7 @@ def main() -> int:
     try:
         with sync_playwright() as p:
             navegador = lanzar(p)
-            contexto = navegador.new_context(accept_downloads=True)
+            contexto = navegador.new_context(accept_downloads=True, viewport={"width": 1366, "height": 768})
             pagina = contexto.new_page()
             errores = []
             pagina.on("pageerror", lambda e: errores.append(str(e)))
@@ -220,6 +340,7 @@ def main() -> int:
                 resultado["ejemplos"][nombre]["comparacion"] = detalle
                 resultado["problemas"] += problemas
             resultado["mediciones_pagina"] = pagina.evaluate("window.signweb.mediciones")
+            resultado["problemas"] += probar_interfaz(pagina)
             pagina.screenshot(path=str(SALIDA / "pagina.png"), full_page=True)
 
             # Segunda visita: Pyodide y las ruedas ya están en la caché del navegador.

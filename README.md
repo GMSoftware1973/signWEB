@@ -3,18 +3,22 @@
 SignForge en el navegador: el diseño de carteles calados para plasma, láser y CNC corre en la PC del usuario,
 sin instalar nada. Es un producto aparte de SignForge de escritorio, con sus propias cuentas y su propia licencia.
 
-**Estado: Etapa 0 (prueba técnica).** Una página que carga el motor de SignForge con
-[Pyodide](https://pyodide.org) (Python en WebAssembly), genera un cartel y exporta DXF R12, DXF R2010, SVG y PNG.
-Todavía no tiene editor, login ni Pro.
+**Estado: Etapa 1 (editor básico).** El motor de SignForge corre con [Pyodide](https://pyodide.org) (Python en
+WebAssembly). La página tiene los 49 modelos y los 23 marcos con miniaturas, texto principal y secundario con las
+fuentes del escritorio, medidas, escala / giro / desplazamiento de cada elemento, calado o relieve, agujeros,
+puentes, vista previa que se recalcula sola, avisos con «Corregir automáticamente», abrir / guardar `.sfg`
+(el último diseño queda guardado en el navegador) y exportar DXF R12, DXF R2010, SVG y PNG. Todavía no tiene
+login ni Pro, ni editar a mano (manijas, puentes manuales, logos, pictogramas): eso es la Etapa 3.
 
 ## Cómo está armado
 
 ```
 motor/            Copia SIN CAMBIOS de core/, data/fonts y data/pictograms de signforge (ver motor/ORIGEN.txt)
-web/              La página: index.html, app.js (formulario, vista previa, descargas), worker.js (Pyodide), estilos.css
+web/              La página: index.html, app.js (editor, galerías, vista previa, descargas), worker.js (Pyodide), estilos.css
+web/miniaturas/   SVG de los modelos y marcos para las galerías (los arma herramientas/miniaturas.py con el motor)
 web/py/           Python propio de la web: puente.py (lo que llama la página) y compat_web.py (ajustes de Pyodide)
 ejemplos/         Proyectos .sfg de muestra (los de signforge)
-herramientas/     sincronizar_motor.py (trae el motor de signforge) y armar.py (arma dist/)
+herramientas/     sincronizar_motor.py (trae el motor de signforge), miniaturas.py y armar.py (arma dist/)
 pruebas/          prueba_navegador.py: la página en Chromium comparada con el mismo motor en Python de escritorio
 ```
 
@@ -39,7 +43,8 @@ python -m playwright install chromium
 python pruebas/prueba_navegador.py
 ```
 
-Abre la página, genera los 5 ejemplos y uno editado desde el formulario, exporta los 4 formatos y los compara con
+Abre la página, genera los 5 ejemplos y uno editado desde el formulario, recorre el editor (modelo, marco,
+números con coma, fuera de rango, − / +, automático, fuente, avisos y corrección, guardar, exportar, recargar), exporta los 4 formatos y los compara con
 lo que da el mismo motor en Python de escritorio: DXF y SVG por geometría (desvío máximo 0,01 mm), PNG por
 píxeles. Deja los archivos y `resultado.json` en `pruebas/salida/`. Con `SIGNWEB_CHROMIUM=ruta` usa otro Chromium.
 
