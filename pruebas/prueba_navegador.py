@@ -151,6 +151,37 @@ def probar_interfaz(pagina) -> list[str]:
     reglas = pagina.evaluate("window.signweb.reglas")
     revisar(bool(reglas) and reglas["paso"] > 0, "no se dibujaron las reglas")
 
+    # Zoom: + acerca, Ajustar vuelve al cartel entero.
+    caja = lambda: [float(v) for v in pagina.get_attribute("#lienzo svg", "viewBox").split()]
+    entero = caja()
+    pagina.click("#zoom-mas")
+    revisar(caja()[2] < entero[2] - 1, "el botón + no acercó la vista")
+    pagina.click("#zoom-ajustar")
+    revisar(all(abs(a - b) < .01 for a, b in zip(caja(), entero)), f"Ajustar no volvió al cartel entero: {caja()} vs {entero}")
+
+    # Opciones propias de SignWEB: radio de las puntas y ancho del borde decorativo (van en «signweb» del .sfg).
+    pagina.click('[data-pestana="marco"]')
+    pagina.fill('[data-campo="radio_puntas"]', "20")
+    pagina.wait_for_timeout(450)
+    esperar()
+    pagina.click('[data-pestana="modelo"]')
+    pagina.check('[data-campo="border"]')
+    esperar()
+    pagina.fill('[data-campo="ancho_borde"]', "2,5")
+    pagina.wait_for_timeout(450)
+    esperar()
+    revisar(datos()["radio_puntas"] == 20 and datos()["ancho_borde"] == 2.5, "no se aplicaron radio y ancho del borde")
+    guardado = pagina.evaluate("""async () => new TextDecoder().decode((await window.signweb.pedir("guardar_sfg")).bytes)""")
+    revisar(json.loads(guardado).get("signweb") == {"radio_puntas": 20, "ancho_borde": 2.5},
+            "el .sfg no guardó las opciones de SignWEB")
+    pagina.click('[data-pestana="marco"]')
+    pagina.fill('[data-campo="radio_puntas"]', "0")
+    pagina.click('[data-pestana="modelo"]')
+    pagina.fill('[data-campo="ancho_borde"]', "")
+    pagina.uncheck('[data-campo="border"]')
+    pagina.wait_for_timeout(450)
+    esperar()
+
     # Para llenar los campos de todas las hojas, se abren todas a la vez.
     pagina.evaluate("document.querySelectorAll('#panel details').forEach((d) => { d.open = true; })")
 

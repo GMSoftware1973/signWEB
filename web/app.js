@@ -13,7 +13,8 @@ const numero = new Intl.NumberFormat("es", { maximumFractionDigits: 2 });
 const numeroFino = new Intl.NumberFormat("es", { maximumFractionDigits: 4, useGrouping: false });
 const GUARDADO = "signweb.diseno";
 // Campos que, vacíos, quedan en automático: el valor calculado se muestra como sugerencia.
-const AUTOMATICOS = { cap_height_mm: "mayuscula", bridge_width_mm: "ancho_puente", hole_diameter_mm: "diametro_agujero" };
+const AUTOMATICOS = { cap_height_mm: "mayuscula", bridge_width_mm: "ancho_puente", hole_diameter_mm: "diametro_agujero",
+                     ancho_borde: "ancho_borde" };
 
 let catalogo = null;
 let datos = null;          // Estado del proyecto que devuelve Python (puente.estado)
@@ -168,6 +169,10 @@ function mostrarDatos() {
   for (const entrada of $$('[data-campo="mounting_count"], [data-campo="hole_diameter_mm"]')) {
     entrada.disabled = !datos.mounting_holes;
   }
+  // Propios de SignWEB: el radio solo en marcos con esquinas de 90°; el ancho del borde, con el borde puesto (calado).
+  const marcoActual = datos.frame || datos.marco_plantilla;
+  $('[data-campo="radio_puntas"]').closest(".numero").hidden = !catalogo.marcos_con_puntas.includes(marcoActual);
+  $('[data-campo="ancho_borde"]').disabled = !datos.border || datos.mode !== "cutout";
 }
 
 function mostrarAutomaticos() {
@@ -288,7 +293,7 @@ function mostrarResultado(r) {
   ultimo = r;
   $("#lienzo").innerHTML = r.svg;
   marcarElegido();
-  dibujarReglas();
+  aplicarZoom();
   const partes = [`${numero.format(r.ancho)} × ${numero.format(r.alto)} mm`];
   if (r.mayuscula_real) partes.push(`mayúscula ${numero.format(r.mayuscula_real)} mm`);
   partes.push(`${r.contornos} contornos`, `${r.puentes} puentes de ${numero.format(r.ancho_puente)} mm`);
@@ -576,7 +581,7 @@ function armarArrastre() {
     }
     if (!g) return;
     e.preventDefault();
-    lienzo.focus();
+    lienzo.focus({ preventScroll: true });
     lienzo.setPointerCapture(e.pointerId);
     const c = esquinas(elegido);
     arrastre = { clave: elegido, g, accion: manija ? manija.dataset.manija : "mover", inicio: puntoSvg(e),
@@ -829,6 +834,8 @@ async function cargar(op, valor, nombre) {
   try {
     recordar();
     datos = await pedir(op, valor);
+    vista.z = 1;  // un diseño nuevo o abierto se ve entero
+    vista.cx = vista.cy = null;
     nombreDiseno = nombre;
     modificado = op === "abrir_sfg" ? false : modificado;
     mostrarDatos();
@@ -1054,6 +1061,89 @@ function dibujarReglas() {
 }
 new ResizeObserver(() => dibujarReglas()).observe($("#lienzo"));
 
+// ---------------------------------------------------------------- Zoom y desplazamiento de la vista
+
+// `vista.z` = 1 es «Ajustar a la pantalla» (el cartel entero). El centro va en mm del dibujo (como el viewBox).
+const ZOOM_MIN = .25, ZOOM_MAX = 16;
+const vista = { z: 1, cx: null, cy: null };  // cx = null: centrada en el cartel (sigue al cartel si cambia de medida)
+
+function aplicarZoom() {
+  const svg = svgLienzo();
+  if (!svg || !ultimo) return;
+  const ancho = ultimo.ancho / vista.z, alto = ultimo.alto / vista.z;
+  const cx = vista.cx ?? ultimo.ancho / 2, cy = vista.cy ?? ultimo.alto / 2;
+  svg.setAttribute("viewBox", [cx - ancho / 2, cy - alto / 2, ancho, alto].map((v) => v.toFixed(3)).join(" "));
+  $("#zoom-valor").textContent = `${Math.round(vista.z * 100)} %`;
+  dibujarReglas();
+}
+
+function ajustarVista() {
+  vista.z = 1;
+  vista.cx = vista.cy = null;
+  aplicarZoom();
+}
+
+function zoom(factor, punto = null) {
+  // `punto` (mm del dibujo) queda quieto en la pantalla; sin punto, se acerca al centro.
+  if (!ultimo) return;
+  if (punto && vista.cx === null) { vista.cx = ultimo.ancho / 2; vista.cy = ultimo.alto / 2; }
+  const z = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, vista.z * factor));
+  const real = z / vista.z;
+  if (punto) {
+    vista.cx = punto.x - (punto.x - vista.cx) / real;
+    vista.cy = punto.y - (punto.y - vista.cy) / real;
+  }
+  vista.z = z;
+  aplicarZoom();
+}
+
+function armarZoom() {
+  const lienzo = $("#lienzo");
+  $("#zoom-mas").addEventListener("click", () => zoom(1.25));
+  $("#zoom-menos").addEventListener("click", () => zoom(1 / 1.25));
+  $("#zoom-ajustar").addEventListener("click", ajustarVista);
+  lienzo.addEventListener("wheel", (e) => {
+    if (!svgLienzo()) return;
+    e.preventDefault();
+    zoom(Math.exp(-e.deltaY * (e.deltaMode === 1 ? .05 : .0015)), puntoSvg(e));
+  }, { passive: false });
+  lienzo.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === "+" || e.key === "=") zoom(1.25);
+    else if (e.key === "-") zoom(1 / 1.25);
+    else if (e.key === "0") ajustarVista();
+    else return;
+    e.preventDefault();
+  });
+  // Arrastrar el fondo (fuera de los textos y gráficos) mueve la vista. También con el botón del medio.
+  let paneo = null;
+  lienzo.addEventListener("pointerdown", (e) => {
+    if (!svgLienzo() || e.target.closest("[data-elemento], [data-manija]") && e.button !== 1) return;
+    if (e.button !== 0 && e.button !== 1) return;
+    e.preventDefault();
+    paneo = { x: e.clientX, y: e.clientY, cx: vista.cx ?? ultimo.ancho / 2, cy: vista.cy ?? ultimo.alto / 2,
+              mm: 1 / pxPorMm(), id: e.pointerId, movido: false };
+    lienzo.setPointerCapture(e.pointerId);
+  });
+  lienzo.addEventListener("pointermove", (e) => {
+    if (!paneo || e.pointerId !== paneo.id) return;
+    const dx = e.clientX - paneo.x, dy = e.clientY - paneo.y;
+    if (!paneo.movido && Math.hypot(dx, dy) < 3) return;
+    paneo.movido = true;
+    lienzo.classList.add("paneando");
+    vista.cx = paneo.cx - dx * paneo.mm;
+    vista.cy = paneo.cy - dy * paneo.mm;
+    aplicarZoom();
+  });
+  const soltar = (e) => {
+    if (!paneo || e.pointerId !== paneo.id) return;
+    paneo = null;
+    lienzo.classList.remove("paneando");
+  };
+  lienzo.addEventListener("pointerup", soltar);
+  lienzo.addEventListener("pointercancel", soltar);
+}
+
 // ---------------------------------------------------------------- Pantalla de carga
 
 // Tramos de la barra por paso del worker: [desde %, hasta %, segundos que suele tardar, texto].
@@ -1160,6 +1250,7 @@ function fallaInicio(mensaje) {
 async function iniciarPagina() {
   armarCamposNumericos();
   armarArrastre();
+  armarZoom();
   $$("[data-fuente]").forEach(armarSelectorFuente);
   $$("[data-campo]").forEach(escuchar);
   armarGraficos();
