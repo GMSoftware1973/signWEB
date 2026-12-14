@@ -211,6 +211,9 @@ details[open] { padding-bottom: .7rem; }
 #lienzo .elementos g:hover polygon { stroke: var(--seleccion); stroke-width: 1.2; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
 #lienzo .elementos g.elegido polygon { stroke: var(--seleccion); stroke-width: 1.6; stroke-dasharray: none; vector-effect: non-scaling-stroke; }
 #lienzo .elementos g.arrastrando path { fill: var(--seleccion); fill-opacity: .45; }
+#lienzo .elementos g.agujero polygon { stroke: none !important; }
+#lienzo .elementos g.agujero:hover path { stroke: var(--seleccion); stroke-width: 1.2; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+#lienzo .elementos g.agujero.elegido path { stroke: var(--seleccion); stroke-width: 2; stroke-dasharray: none; vector-effect: non-scaling-stroke; }
 #lienzo .manijas line { stroke: var(--seleccion); stroke-width: 1.4; vector-effect: non-scaling-stroke; }
 #lienzo .manijas circle { fill: #fff; stroke: var(--seleccion); stroke-width: 1.6; vector-effect: non-scaling-stroke; }
 #lienzo .manijas circle[data-manija="escalar"] { cursor: nwse-resize; }

@@ -19,7 +19,7 @@ import time
 
 import compat_web  # noqa: F401  (antes que el motor)
 import extras_web
-from extras_web import OPCIONES, POR_DEFECTO
+from extras_web import OPCIONES, POR_DEFECTO, opciones_por_defecto
 from core.autocorrect import autocorrect
 from core.dxf import export_dxf
 from core.bridges import remap_component_bridges
@@ -96,6 +96,8 @@ def _datos() -> dict:
     plantilla = TEMPLATES[spec.template]
     datos = {clave: getattr(spec, clave) for clave in CAMPOS}
     datos.update(OPCIONES)
+    for i, (dx, dy) in enumerate(OPCIONES["agujeros"]):
+        datos[f"agujero:{i}:dx"], datos[f"agujero:{i}:dy"] = dx, dy
     for k in COMPONENTES:
         dx, dy = getattr(spec, f"{k}_offset")
         datos[f"{k}_dx"], datos[f"{k}_dy"] = round(dx * 100, 6), round(dy * 100, 6)
@@ -254,11 +256,14 @@ def estado() -> str:
 
 def _opciones_web(datos):
     """Lee las opciones propias de SignWEB (clave «signweb» del .sfg) y las valida."""
-    nuevas = dict(POR_DEFECTO)
+    nuevas = opciones_por_defecto()
     if not isinstance(datos, dict):
         datos = {}
     for clave in nuevas:
         valor = datos.get(clave)
+        if clave == "agujeros":
+            nuevas[clave] = _corridos(valor)
+            continue
         if valor is None or valor == "" or (clave == "ancho_borde" and not valor):
             continue
         valor = float(valor)
@@ -267,6 +272,25 @@ def _opciones_web(datos):
             raise ValueError("El proyecto tiene opciones de SignWEB fuera de rango.")
         nuevas[clave] = valor
     return nuevas
+
+
+def _corridos(valor):
+    """Lista de [dx, dy] en mm por perforación; sin los ceros del final."""
+    if valor in (None, ""):
+        return []
+    if not isinstance(valor, list) or len(valor) > 24:
+        raise ValueError("El proyecto tiene perforaciones movidas inválidas.")
+    lista = []
+    for par in valor:
+        if not isinstance(par, (list, tuple)) or len(par) != 2:
+            raise ValueError("El proyecto tiene perforaciones movidas inválidas.")
+        dx, dy = (round(float(v), 4) for v in par)
+        if not (abs(dx) <= 2000 and abs(dy) <= 2000):
+            raise ValueError("El proyecto tiene perforaciones movidas fuera de rango.")
+        lista.append([dx, dy])
+    while lista and lista[-1] == [0, 0]:
+        lista.pop()
+    return lista
 
 
 def abrir_sfg(texto: str) -> str:
@@ -288,7 +312,7 @@ def nueva_plantilla(clave: str) -> str:
     if plantilla is None:
         raise ValueError("El modelo no está disponible.")
     _estado["spec"] = plantilla.default
-    OPCIONES.update(POR_DEFECTO)
+    OPCIONES.update(opciones_por_defecto())
     _estado["result"] = None
     return estado()
 
@@ -316,6 +340,13 @@ def cambiar(cambios_json: str) -> str:
     spec = _estado["spec"]
     valores = {clave: _valor(clave, valor) for clave, valor in cambios.items() if clave in CAMPOS}
     propias = {clave: valor for clave, valor in cambios.items() if clave in OPCIONES}
+    for clave, valor in cambios.items():
+        if m := re.fullmatch(r"agujero:(\d+):(dx|dy)", clave):
+            lista = [list(par) for par in propias.get("agujeros", OPCIONES["agujeros"])]
+            i = int(m[1])
+            lista.extend([0, 0] for _ in range(i + 1 - len(lista)))
+            lista[i][{"dx": 0, "dy": 1}[m[2]]] = float(valor)
+            propias["agujeros"] = lista
     if propias:
         OPCIONES.update(_opciones_web({**OPCIONES, **propias}))
     for k in COMPONENTES:
@@ -384,6 +415,12 @@ def _vista_svg(result) -> str:
         esquinas = " ".join(f"{x - x0:.3f},{y1 - y:.3f}" for x, y in marcos[clave])
         elementos.append(f'<g data-elemento="{clave}"><path d="{_trazo(forma, x0, y1)}"/>'
                          f'<polygon points="{esquinas}"/></g>')
+    # Perforaciones de fijación: cada una se elige y se arrastra sola (se mueve en mm, extras_web.py).
+    for i, (_, agujero) in enumerate(result.mounting_holes):
+        a0, b0, a1, b1 = agujero.bounds
+        caja = " ".join(f"{x - x0:.3f},{y1 - y:.3f}" for x, y in ((a0, b1), (a1, b1), (a1, b0), (a0, b0)))
+        elementos.append(f'<g data-elemento="agujero:{i}" class="agujero"><path d="{_trazo(agujero, x0, y1)}"/>'
+                         f'<polygon points="{caja}"/></g>')
     if elementos:
         capas.append('<g class="elementos">' + "".join(elementos) + "</g>")
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {ancho:.3f} {alto:.3f}" '

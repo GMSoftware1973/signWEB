@@ -3,14 +3,16 @@
 - Radio de las puntas: redondea las esquinas convexas de 90° del marco (rectángulo, placa escalonada, estaca…),
   con el radio que pone el usuario en mm. Las demás esquinas (chaflán, punta de flecha, rombo) no cambian.
 - Ancho del borde decorativo (calado): el escritorio usa 1,6 % del lado corto; acá se puede fijar en mm.
+- Perforaciones de fijación movidas a mano: cada agujero se corre (dx, dy) mm desde donde lo pone el motor.
 
 El motor no conoce estos datos: viven en `OPCIONES` (puente.py los cambia) y se aplican reemplazando
-`pipeline.frame_shape` y `pipeline._decorative_cut`. Con los valores por defecto (0 y automático) el resultado es
+`pipeline.frame_shape`, `pipeline._decorative_cut` y `pipeline._mounting`. Con los valores por defecto (0 y automático) el resultado es
 idéntico al del escritorio. En el .sfg van en la clave «signweb», que puente.py saca antes de abrirlo con el motor.
 """
 
 import math
 
+from shapely import affinity
 from shapely.geometry import Point, Polygon
 from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
@@ -18,8 +20,12 @@ from shapely.ops import unary_union
 from core import pipeline
 from core.figuras import FRAMES, RED, frame_shape as _marco_original
 
-OPCIONES = {"radio_puntas": 0.0, "ancho_borde": None}
-POR_DEFECTO = dict(OPCIONES)
+OPCIONES = {"radio_puntas": 0.0, "ancho_borde": None, "agujeros": []}
+POR_DEFECTO = {"radio_puntas": 0.0, "ancho_borde": None, "agujeros": []}
+
+
+def opciones_por_defecto():
+    return {clave: list(valor) if isinstance(valor, list) else valor for clave, valor in POR_DEFECTO.items()}
 TOL_RECTO = math.cos(math.radians(88))  # 88° a 92° cuenta como esquina recta
 
 
@@ -82,5 +88,27 @@ def _borde(plate, short_side):
     return plate.buffer(-inset, join_style=2).difference(plate.buffer(-(inset + ancho), join_style=2))
 
 
+_agujeros_original = pipeline._mounting
+
+
+def _agujeros(spec, template, plate, rail_top):
+    """Las perforaciones del motor, cada una corrida lo que la persona la movió."""
+    diametro, circulos = _agujeros_original(spec, template, plate, rail_top)
+    corridos = OPCIONES["agujeros"]
+    if not circulos or not any(dx or dy for dx, dy in corridos):
+        return diametro, circulos
+    nuevos = []
+    for i, (d, agujero) in enumerate(circulos):
+        dx, dy = corridos[i] if i < len(corridos) else (0, 0)
+        nuevos.append((d, affinity.translate(agujero, dx, dy) if dx or dy else agujero))
+    soporte = pipeline.box(0, 0, spec.width, rail_top) if rail_top else plate
+    if not all(soporte.contains_properly(a) for _, a in nuevos):
+        raise ValueError("Una perforación quedó fuera del cartel. Movela hacia adentro o tocá «Volver a su lugar».")
+    if any(not a.disjoint(b) for i, (_, a) in enumerate(nuevos) for _, b in nuevos[:i]):
+        raise ValueError("Dos perforaciones se pisan. Separalas o tocá «Volver a su lugar».")
+    return diametro, tuple(nuevos)
+
+
 pipeline.frame_shape = frame_shape
 pipeline._decorative_cut = _borde
+pipeline._mounting = _agujeros

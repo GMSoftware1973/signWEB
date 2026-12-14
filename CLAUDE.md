@@ -107,3 +107,11 @@ Railway; tendrá su propio producto en Polar, su propio webhook y su propia base
 - Zoom: `vista` en app.js cambia el `viewBox` del SVG (rueda = al cursor, botones + / −, «Ajustar» = cartel entero,
   teclas + − 0 con la vista elegida); arrastrar el fondo mueve la vista. Arrastre, manijas y reglas usan
   `getScreenCTM`, así que siguen andando con zoom. `.area` es `overflow: clip` (con `hidden` el foco la desplazaba).
+
+## Perforaciones movibles (14-dic-2026)
+- Otra opción propia de la web (`extras_web.OPCIONES["agujeros"]` = `[[dx, dy], …]` mm por perforación, desde donde la
+  pone el motor): reemplaza `pipeline._mounting` y vuelve a controlar que cada una quede dentro del cartel y que no se
+  pisen. La vista trae cada agujero como `data-elemento="agujero:i"` (se arrastra y se mueve con flechas, sin
+  manijas de tamaño ni giro); la página manda `agujero:i:dx|dy`. «Volver a su lugar» = `agujeros: []`. Va en la clave
+  `"signweb"` del .sfg como las otras.
+- Imán y guías usan el tamaño del cartel (`ultimo`), no el `viewBox` (con zoom el viewBox es solo lo que se ve).
