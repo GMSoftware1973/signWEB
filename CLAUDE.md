@@ -46,3 +46,9 @@ Railway; tendrá su propio producto en Polar, su propio webhook y su propia base
 - Un `.sfg` con logo o capas agregadas se abre y se conserva, pero esas capas todavía no se editan.
 - «Corregir automáticamente» es `core.autocorrect` del escritorio: da los mismos cambios (comprobado con Taller
   mecánico a 150 × 80: sube el espaciado y los avisos siguen, igual que en escritorio).
+
+## Caché del navegador (14-dic-2026)
+- GitHub Pages deja los archivos 10 minutos en caché: justo después de publicar, Edge mezcló el `index.html` nuevo
+  con el `app.js` viejo y la página quedó en «Cargando…». `armar.py` reemplaza `__VERSION__` (huella de
+  index / estilos / app / worker / motor.zip) en las direcciones de `estilos.css`, `app.js`, `worker.js` y
+  `motor.zip`. Cualquier archivo nuevo que dependa de la versión de la página tiene que pedirse con `?v=__VERSION__`.

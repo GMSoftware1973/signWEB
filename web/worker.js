@@ -46,7 +46,7 @@ async function iniciar() {
     await micropip.install(RUEDAS.map((r) => base + "ruedas/" + r), { deps: false });
   });
   await medir("Motor de SignForge", async () => {
-    const zip = await (await fetch(base + "motor.zip")).arrayBuffer();
+    const zip = await (await fetch(base + "motor.zip?v=__VERSION__")).arrayBuffer();
     pyodide.unpackArchive(zip, "zip", { extractDir: "/home/pyodide/signweb" });
     pyodide.runPython("import sys; sys.path.insert(0, '/home/pyodide/signweb')");
     puente = pyodide.pyimport("puente");

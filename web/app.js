@@ -2,7 +2,7 @@
 // avisos con corrección automática, abrir / guardar .sfg y exportar. El cálculo lo hace el motor de
 // SignForge en worker.js (Pyodide); acá solo se arma la página.
 
-const worker = new Worker("worker.js", { type: "module" });
+const worker = new Worker("worker.js?v=__VERSION__", { type: "module" });
 const pendientes = new Map();
 let siguienteId = 1;
 const t0Pagina = performance.now();
@@ -469,13 +469,25 @@ worker.onmessage = async ({ data }) => {
     medir("Descarga por la red", megas(red));
     window.signweb.descarga = { red, archivos: data.descarga.archivos };
     catalogo = data.catalogo;
-    iniciarPagina();
+    if (!catalogo) {
+      // Pasa si el navegador mezcla archivos de una versión anterior que tenía en caché.
+      fallaInicio("La página se actualizó y el navegador mezcló archivos viejos. Recargá con Ctrl + F5.");
+      return;
+    }
+    iniciarPagina().catch((error) => fallaInicio(error.message));
   } else if (data.tipo === "error_inicio") {
-    estado("No se pudo cargar el motor: " + data.mensaje, true);
-    $("#lienzo").innerHTML = '<p class="vacio">No se pudo cargar el motor. Probá recargar la página.</p>';
-    window.signweb.errorInicio = data.mensaje;
+    fallaInicio(data.mensaje);
   }
 };
+
+function fallaInicio(mensaje) {
+  estado("No se pudo cargar el motor: " + mensaje, true);
+  const aviso = document.createElement("p");
+  aviso.className = "vacio";
+  aviso.textContent = `No se pudo cargar el motor (${mensaje}). Probá recargar la página con Ctrl + F5.`;
+  $("#lienzo").replaceChildren(aviso);
+  window.signweb.errorInicio = mensaje;
+}
 
 async function iniciarPagina() {
   armarCamposNumericos();
