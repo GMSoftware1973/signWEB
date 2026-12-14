@@ -214,6 +214,7 @@ function armarSelectorFuente(caja) {
 // ---------------------------------------------------------------- Cálculo (con cola: un pedido a la vez)
 
 let cambiosPendientes = {};
+let enCamino = {};  // cambios ya mandados al motor que todavía no volvieron
 let temporizador = null;
 let ocupado = false;
 let otraVez = false;
@@ -233,7 +234,13 @@ async function aplicar() {
     const cambios = cambiosPendientes;
     cambiosPendientes = {};
     if (Object.keys(cambios).length) {
-      datos = await pedir("cambiar", cambios);
+      recordar();
+      enCamino = cambios;
+      try {
+        datos = await pedir("cambiar", cambios);
+      } finally {
+        enCamino = {};
+      }
       modificado = true;
       mostrarDatos();
     }
@@ -262,6 +269,7 @@ function esperar() {
 function mostrarResultado(r) {
   ultimo = r;
   $("#lienzo").innerHTML = r.svg;
+  marcarElegido();
   const partes = [`${numero.format(r.ancho)} × ${numero.format(r.alto)} mm`];
   if (r.mayuscula_real) partes.push(`mayúscula ${numero.format(r.mayuscula_real)} mm`);
   partes.push(`${r.contornos} contornos`, `${r.puentes} puentes de ${numero.format(r.ancho_puente)} mm`);
@@ -298,7 +306,7 @@ async function generar() {
     mostrarResultado(r);
     estado(r.bloqueo ? "No se puede exportar todavía: revisá los avisos." : "Listo.", Boolean(r.bloqueo));
     window.signweb.tiempos.push({ diseno: nombreDiseno, motor: r.ms, total: performance.now() - t0 });
-    guardarEnNavegador();
+    await guardarEnNavegador();
   } finally {
     $("#lienzo").classList.remove("calculando");
   }
@@ -307,10 +315,286 @@ async function generar() {
 async function guardarEnNavegador() {
   try {
     const { bytes } = await pedir("guardar_sfg");
-    localStorage.setItem(GUARDADO, JSON.stringify({ nombre: nombreDiseno, sfg: new TextDecoder().decode(bytes) }));
+    sfgActual = new TextDecoder().decode(bytes);
+    localStorage.setItem(GUARDADO, JSON.stringify({ nombre: nombreDiseno, sfg: sfgActual }));
   } catch {
     // Sin lugar o sin permiso: no se guarda, pero el editor sigue.
   }
+}
+
+// ---------------------------------------------------------------- Deshacer / rehacer
+
+// Cada paso es el .sfg entero de antes del cambio (pocos KB). Escribir seguido cuenta como un solo paso,
+// porque el cartel se recalcula después de la pausa.
+const MAX_PASOS = 100;
+let sfgActual = null;
+const deshacerPila = [];
+const rehacerPila = [];
+
+function mostrarHistorial() {
+  $("#btn-deshacer").disabled = !deshacerPila.length;
+  $("#btn-rehacer").disabled = !rehacerPila.length;
+}
+
+function recordar() {
+  if (sfgActual === null || deshacerPila.at(-1) === sfgActual) return;
+  deshacerPila.push(sfgActual);
+  if (deshacerPila.length > MAX_PASOS) deshacerPila.shift();
+  rehacerPila.length = 0;
+  mostrarHistorial();
+}
+
+async function volverA(desde, hacia, texto) {
+  await esperar();
+  if (!desde.length) return;
+  ocupado = true;
+  try {
+    const sfg = desde.pop();
+    if (sfgActual !== null) hacia.push(sfgActual);
+    datos = await pedir("abrir_sfg", sfg);
+    sfgActual = sfg;
+    modificado = true;
+    mostrarDatos();
+    await generar();
+    estado(texto);
+  } catch (error) {
+    estado(error.message, true);
+  } finally {
+    ocupado = false;
+    mostrarHistorial();
+    alTerminar.splice(0).forEach((f) => f());
+  }
+}
+
+const deshacer = () => volverA(deshacerPila, rehacerPila, "Deshecho.");
+const rehacer = () => volverA(rehacerPila, deshacerPila, "Rehecho.");
+
+// ---------------------------------------------------------------- Mover, agrandar y girar con el mouse
+
+// Como en el escritorio: el desplazamiento se guarda en % del ancho y del alto del cartel (‑100 a 100), el tamaño
+// en «Escala (%)» (5 a 400) y el giro en «Giro (°)» (‑180 a 180). Las manijas de las esquinas agrandan desde el
+// centro; la de arriba gira. Al mover, el elemento se imanta al centro del cartel y a los bordes y centros de
+// los otros elementos (8 px); con Mayúsculas se mueve en un solo eje y sin imán.
+const SVG = "http://www.w3.org/2000/svg";
+const IMAN_PX = 8;
+const ESCALA = [5, 400];
+let elegido = null;
+let arrastre = null;
+
+const svgLienzo = () => $("#lienzo svg");
+const grupoDe = (clave) => $(`#lienzo [data-elemento="${clave}"]`);
+const pxPorMm = () => svgLienzo().getScreenCTM().a;
+const distancia = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const medio = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+const girarAngulo = (a) => ((a + 180) % 360 + 360) % 360 - 180;
+
+function esquinas(clave) {
+  const g = grupoDe(clave);
+  if (!g) return null;
+  return [...$("polygon", g).points].map((p) => ({ x: p.x, y: p.y }));
+}
+
+function manijaGiro(c) {
+  // Arriba del lado superior, a 24 px (en la dirección «hacia arriba» del elemento, aunque esté girado).
+  const arriba = medio(c[0], c[1]);
+  const abajo = medio(c[2], c[3]);
+  const largo = Math.max(distancia(arriba, abajo), 1e-6);
+  const separacion = 24 / pxPorMm();
+  return { base: arriba, punta: { x: arriba.x + (arriba.x - abajo.x) * separacion / largo,
+                                  y: arriba.y + (arriba.y - abajo.y) * separacion / largo } };
+}
+
+function dibujarManijas() {
+  $("#lienzo .manijas")?.remove();
+  const c = elegido && esquinas(elegido);
+  const svg = svgLienzo();
+  if (!c || !svg) return;
+  const r = 5 / pxPorMm();
+  const capa = document.createElementNS(SVG, "g");
+  capa.setAttribute("class", "manijas");
+  const giro = manijaGiro(c);
+  const linea = document.createElementNS(SVG, "line");
+  for (const [k, v] of Object.entries({ x1: giro.base.x, y1: giro.base.y, x2: giro.punta.x, y2: giro.punta.y })) {
+    linea.setAttribute(k, v);
+  }
+  capa.append(linea);
+  const punto = (p, tipo) => {
+    const circulo = document.createElementNS(SVG, "circle");
+    circulo.setAttribute("cx", p.x);
+    circulo.setAttribute("cy", p.y);
+    circulo.setAttribute("r", r);
+    circulo.dataset.manija = tipo;
+    capa.append(circulo);
+  };
+  c.forEach((p) => punto(p, "escalar"));
+  punto(giro.punta, "girar");
+  svg.append(capa);
+}
+
+function marcarElegido() {
+  if (elegido && !grupoDe(elegido)) elegido = null;
+  for (const g of $$("#lienzo [data-elemento]")) g.classList.toggle("elegido", g.dataset.elemento === elegido);
+  dibujarManijas();
+}
+
+function puntoSvg(evento) {
+  const p = new DOMPoint(evento.clientX, evento.clientY).matrixTransform(svgLienzo().getScreenCTM().inverse());
+  return { x: p.x, y: p.y };
+}
+
+// Si todavía hay un cambio sin calcular (flechas seguidas), se suma a ese.
+const valorActual = (k) => cambiosPendientes[k] ?? enCamino[k] ?? datos[k];
+const redondear = (v) => Math.round(v * 100) / 100;
+
+function mover(clave, mmX, mmY) {
+  // mmY hacia arriba (como el cartel), mmX hacia la derecha.
+  const limitar = (v) => redondear(Math.min(100, Math.max(-100, v)));
+  programar({
+    [`${clave}_dx`]: limitar(valorActual(`${clave}_dx`) + (mmX / datos.width) * 100),
+    [`${clave}_dy`]: limitar(valorActual(`${clave}_dy`) + (mmY / datos.height) * 100),
+  }, 0);
+}
+
+function transformar(clave, factor, angulo) {
+  const cambios = {};
+  if (Math.abs(factor - 1) >= 1e-4) {
+    const escala = valorActual(`${clave}_scale_pct`) * factor;
+    cambios[`${clave}_scale_pct`] = redondear(Math.min(ESCALA[1], Math.max(ESCALA[0], escala)));
+  }
+  if (Math.abs(angulo) >= 0.01) {
+    cambios[`${clave}_rotation`] = redondear(girarAngulo(valorActual(`${clave}_rotation`) + angulo));
+  }
+  if (Object.keys(cambios).length) programar(cambios, 0);
+}
+
+function cajas() {
+  // Cajas de todos los elementos en mm de la vista (y hacia abajo): [x0, y0, x1, y1].
+  const resultado = {};
+  for (const g of $$("#lienzo [data-elemento]")) {
+    const b = $("polygon", g).getBBox();
+    resultado[g.dataset.elemento] = [b.x, b.y, b.x + b.width, b.y + b.height];
+  }
+  return resultado;
+}
+
+function imantar(clave, dx, dy) {
+  // Igual que align_layout del escritorio: borde, centro o borde opuesto contra el centro del cartel y los
+  // bordes y centros de los otros elementos, si quedan a menos de 8 px.
+  const todas = cajas();
+  const propia = todas[clave];
+  delete todas[clave];
+  const vista = svgLienzo().viewBox.baseVal;
+  const tolerancia = IMAN_PX / pxPorMm();
+  const anclas = (a, b) => [a, (a + b) / 2, b];
+  const guias = [];
+  const resultado = [dx, dy].map((delta, eje) => {
+    const mias = anclas(propia[eje], propia[eje + 2]);
+    const destinos = [[1, (eje ? vista.height : vista.width) / 2, "centro"]];
+    for (const otra of Object.values(todas)) {
+      anclas(otra[eje], otra[eje + 2]).forEach((valor, i) => destinos.push([i, valor, "elemento"]));
+    }
+    let mejor = null;
+    for (const [i, valor] of destinos) {
+      const correccion = valor - mias[i] - delta;
+      if (Math.abs(correccion) <= tolerancia && (!mejor || Math.abs(correccion) < Math.abs(mejor.correccion))) {
+        mejor = { correccion, valor };
+      }
+    }
+    if (!mejor) return delta;
+    guias.push({ eje, valor: mejor.valor });
+    return delta + mejor.correccion;
+  });
+  return { dx: resultado[0], dy: resultado[1], guias };
+}
+
+function dibujarGuias(guias) {
+  $("#lienzo .guias")?.remove();
+  if (!guias.length) return;
+  const vista = svgLienzo().viewBox.baseVal;
+  const capa = document.createElementNS(SVG, "g");
+  capa.setAttribute("class", "guias");
+  for (const { eje, valor } of guias) {
+    const linea = document.createElementNS(SVG, "line");
+    const [x1, y1, x2, y2] = eje === 0 ? [valor, 0, valor, vista.height] : [0, valor, vista.width, valor];
+    Object.entries({ x1, y1, x2, y2 }).forEach(([k, v]) => linea.setAttribute(k, v));
+    capa.append(linea);
+  }
+  svgLienzo().append(capa);
+}
+
+function armarArrastre() {
+  const lienzo = $("#lienzo");
+  lienzo.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || !svgLienzo()) return;
+    const manija = e.target.closest("[data-manija]");
+    const g = manija ? grupoDe(elegido) : e.target.closest("[data-elemento]");
+    if (!manija) {
+      elegido = g ? g.dataset.elemento : null;
+      marcarElegido();
+    }
+    if (!g) return;
+    e.preventDefault();
+    lienzo.focus();
+    lienzo.setPointerCapture(e.pointerId);
+    const c = esquinas(elegido);
+    arrastre = { clave: elegido, g, accion: manija ? manija.dataset.manija : "mover", inicio: puntoSvg(e),
+                 centro: medio(c[0], c[2]), dx: 0, dy: 0, factor: 1, angulo: 0 };
+    g.classList.add("arrastrando");
+  });
+  lienzo.addEventListener("pointermove", (e) => {
+    if (!arrastre) return;
+    const p = puntoSvg(e);
+    const a = arrastre;
+    const { x: cx, y: cy } = a.centro;
+    if (a.accion === "escalar") {
+      const actual = valorActual(`${a.clave}_scale_pct`);
+      const factor = distancia(a.centro, p) / Math.max(distancia(a.centro, a.inicio), 1e-6);
+      a.factor = Math.min(ESCALA[1] / actual, Math.max(ESCALA[0] / actual, factor));
+    } else if (a.accion === "girar") {
+      const azimut = (q) => Math.atan2(cy - q.y, q.x - cx);
+      if (distancia(a.centro, p) * pxPorMm() >= 4) {
+        let angulo = girarAngulo((azimut(p) - azimut(a.inicio)) * 180 / Math.PI);
+        if (e.shiftKey) angulo = Math.round(angulo / 15) * 15;  // con Mayúsculas, de a 15°
+        a.angulo = angulo;
+      }
+    } else {
+      let dx = p.x - a.inicio.x;
+      let dy = p.y - a.inicio.y;
+      let guias = [];
+      if (e.shiftKey) {  // Con Mayúsculas, solo horizontal o solo vertical, sin imán.
+        if (Math.abs(dx) > Math.abs(dy)) dy = 0; else dx = 0;
+      } else if (Math.hypot(dx, dy) * pxPorMm() >= 3) {
+        ({ dx, dy, guias } = imantar(a.clave, dx, dy));
+      }
+      Object.assign(a, { dx, dy });
+      dibujarGuias(guias);
+    }
+    // SVG gira en sentido horario con y hacia abajo: el ángulo del cartel (antihorario) va con signo cambiado.
+    const transformacion = a.accion === "mover" ? `translate(${a.dx} ${a.dy})`
+      : `translate(${cx} ${cy}) rotate(${-a.angulo}) scale(${a.factor}) translate(${-cx} ${-cy})`;
+    a.g.setAttribute("transform", transformacion);
+    $("#lienzo .manijas")?.setAttribute("transform", transformacion);
+  });
+  const soltar = () => {
+    if (!arrastre) return;
+    const { clave, accion, dx, dy, factor, angulo } = arrastre;
+    arrastre = null;
+    dibujarGuias([]);
+    if (accion === "mover") {
+      if (Math.hypot(dx, dy) * pxPorMm() >= 3) mover(clave, dx, -dy);
+    } else {
+      transformar(clave, factor, angulo);
+    }
+  };
+  lienzo.addEventListener("pointerup", soltar);
+  lienzo.addEventListener("pointercancel", soltar);
+  lienzo.addEventListener("keydown", (e) => {
+    const flechas = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
+    if (!elegido || !flechas[e.key] || !grupoDe(elegido)) return;
+    e.preventDefault();
+    const paso = e.shiftKey ? 10 : 1;
+    mover(elegido, flechas[e.key][0] * paso, flechas[e.key][1] * paso);
+  });
 }
 
 // ---------------------------------------------------------------- Abrir, nuevo, guardar, exportar
@@ -319,6 +603,7 @@ async function cargar(op, valor, nombre) {
   await esperar();
   ocupado = true;
   try {
+    recordar();
     datos = await pedir(op, valor);
     nombreDiseno = nombre;
     modificado = op === "abrir_sfg" ? false : modificado;
@@ -491,6 +776,7 @@ function fallaInicio(mensaje) {
 
 async function iniciarPagina() {
   armarCamposNumericos();
+  armarArrastre();
   $$("[data-fuente]").forEach(armarSelectorFuente);
   for (const entrada of $$("[data-campo]")) {
     if (entrada.type === "checkbox" || entrada.tagName === "SELECT") {
@@ -507,6 +793,15 @@ async function iniciarPagina() {
   $("#btn-modelo").addEventListener("click", galeriaModelos);
   $("#btn-marco").addEventListener("click", galeriaMarcos);
   $("#dialogo-galeria [data-cerrar]").addEventListener("click", () => $("#dialogo-galeria").close());
+  $("#btn-deshacer").addEventListener("click", deshacer);
+  $("#btn-rehacer").addEventListener("click", rehacer);
+  document.addEventListener("keydown", (e) => {
+    // En un campo de texto, Ctrl + Z es el del navegador (deshace lo que se está escribiendo).
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.target.closest("input, textarea, select")) return;
+    const tecla = e.key.toLowerCase();
+    if (tecla === "z" && !e.shiftKey) { e.preventDefault(); deshacer(); }
+    else if (tecla === "y" || (tecla === "z" && e.shiftKey)) { e.preventDefault(); rehacer(); }
+  });
   $("#btn-nuevo").addEventListener("click", async () => {
     if (!confirmarReemplazo()) return;
     await cargar("nueva_plantilla", "rectangular", "cartel");
@@ -538,13 +833,14 @@ async function iniciarPagina() {
     ocupado = true;
     estado("Buscando correcciones…");
     try {
+      recordar();
       const r = await pedir("corregir", $("#permitir-medidas").checked);
       datos = r.estado;
       modificado = true;
       mostrarDatos();
       mostrarResultado(r);
       estado(r.cambios.length ? r.cambios.join(" ") : "No encontré una corrección que mejore el diseño.", !r.cambios.length);
-      guardarEnNavegador();
+      await guardarEnNavegador();
     } catch (error) {
       estado(error.message, true);
     } finally {
@@ -554,6 +850,7 @@ async function iniciarPagina() {
   });
 
   $$(".acciones button, .acciones input, .eleccion").forEach((el) => { el.disabled = false; });
+  mostrarHistorial();
   $("#btn-abrir").classList.remove("apagado");
 
   // Al volver a la página se recupera el último diseño (queda guardado en este navegador).
@@ -563,12 +860,14 @@ async function iniciarPagina() {
     if (window.signweb.generado) estado("Recuperé tu último diseño.");
   }
   if (!window.signweb.generado) await cargar("nueva_plantilla", "rectangular", "cartel");
+  deshacerPila.length = 0;  // lo de antes de entrar a la página no se deshace
+  mostrarHistorial();
   window.signweb.listo = true;
 }
 
 // Para las pruebas automáticas (pruebas/prueba_navegador.py).
 window.signweb = {
-  pedir, esperar, mediciones: [], tiempos: [], listo: false, generado: false,
+  pedir, esperar, deshacer, rehacer, mediciones: [], tiempos: [], listo: false, generado: false,
   abrir: (texto, nombre) => cargar("abrir_sfg", texto, nombre),
   plantilla: (clave) => cargar("nueva_plantilla", clave, clave),
   get datos() { return datos; },

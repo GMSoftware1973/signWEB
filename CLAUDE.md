@@ -52,3 +52,12 @@ Railway; tendrá su propio producto en Polar, su propio webhook y su propia base
   con el `app.js` viejo y la página quedó en «Cargando…». `armar.py` reemplaza `__VERSION__` (huella de
   index / estilos / app / worker / motor.zip) en las direcciones de `estilos.css`, `app.js`, `worker.js` y
   `motor.zip`. Cualquier archivo nuevo que dependa de la versión de la página tiene que pedirse con `?v=__VERSION__`.
+
+## Mover con el mouse (14-dic-2026)
+- La vista previa trae `<g class="elementos">` con el dibujo y el recuadro (`layout_frames`) de texto, subtítulo y
+  adorno. Arrastrar = desplazamiento en % del ancho / alto del cartel, igual que el escritorio (`_move_layout`);
+  Mayúsculas = un solo eje y sin imán; flechas = 1 mm (con Mayúsculas 10 mm) sobre el elegido.
+- Imán como `align_layout` del escritorio (8 px, centro del cartel y bordes / centros de los otros). Manijas: esquinas
+  = escala desde el centro (5–400 %), punto de arriba = giro (Mayúsculas: de a 15°), mismas fórmulas que
+  `app/ui/preview.py` / `handles.py`.
+- Deshacer / rehacer: pila de `.sfg` enteros (100 pasos). Ctrl + Z dentro de un campo es el del navegador.

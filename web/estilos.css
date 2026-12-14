@@ -128,10 +128,24 @@ details[open] { padding-bottom: .7rem; }
 #lienzo.calculando svg { opacity: .55; transition: opacity .2s .25s; }
 #lienzo .chapa { fill: var(--chapa); }
 #lienzo .puentes path { fill: var(--puente); }
+#lienzo svg { touch-action: none; }
+#lienzo:focus { outline: none; }
+#lienzo .elementos g { cursor: move; }
+#lienzo .elementos path { fill: transparent; }
+#lienzo .elementos polygon { fill: transparent; stroke: none; pointer-events: all; }
+#lienzo .elementos g:hover polygon { stroke: var(--acento); stroke-width: 1.2; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
+#lienzo .elementos g.elegido polygon { stroke: var(--acento); stroke-width: 1.6; stroke-dasharray: none; vector-effect: non-scaling-stroke; }
+#lienzo .elementos g.arrastrando path { fill: var(--acento); fill-opacity: .45; }
+#lienzo .manijas line { stroke: var(--acento); stroke-width: 1.4; vector-effect: non-scaling-stroke; }
+#lienzo .manijas circle { fill: #fff; stroke: var(--acento); stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+#lienzo .manijas circle[data-manija="escalar"] { cursor: nwse-resize; }
+#lienzo .manijas circle[data-manija="girar"] { cursor: grab; fill: var(--acento); }
+#lienzo .guias line { stroke: #e0459b; stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
 #lienzo .avisos path { fill: var(--marca); fill-opacity: .55; stroke: var(--marca); stroke-width: .6; vector-effect: non-scaling-stroke; }
 .vacio { color: var(--sub); }
 .leyenda { display: flex; gap: 1rem; color: var(--sub); font-size: .8rem; margin-top: .4rem; }
 .leyenda i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: .3rem; vertical-align: -1px; }
+.leyenda .ayuda-arrastre { margin-left: auto; color: var(--sub); }
 .leyenda .chapa { background: var(--chapa); }
 .leyenda .puente { background: var(--puente); }
 .leyenda .aviso { background: var(--marca); }

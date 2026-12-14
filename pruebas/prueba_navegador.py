@@ -175,6 +175,108 @@ def probar_interfaz(pagina) -> list[str]:
     revisar(pagina.get_attribute('[data-campo="cap_height_mm"]', "placeholder").startswith("Auto ("),
             "el campo automático no muestra el valor calculado")
 
+    # Arrastrar el texto con el mouse y moverlo con las flechas.
+    caja = pagina.locator('#lienzo [data-elemento="text"] polygon').bounding_box()
+    revisar(caja is not None, "el texto no se puede elegir en la vista previa")
+    if caja:
+        antes = datos()
+        x, y = caja["x"] + caja["width"] / 2, caja["y"] + caja["height"] / 2
+        pagina.mouse.move(x, y)
+        pagina.mouse.down()
+        pagina.mouse.move(x + 30, y + 10, steps=5)
+        pagina.mouse.move(x + 60, y + 20, steps=5)
+        pagina.mouse.up()
+        pagina.wait_for_timeout(100)
+        esperar()
+        despues = datos()
+        revisar(despues["text_dx"] > antes["text_dx"] and despues["text_dy"] < antes["text_dy"],
+                f"arrastrar a la derecha y abajo no movió el texto ({antes['text_dx']}, {antes['text_dy']} → "
+                f"{despues['text_dx']}, {despues['text_dy']})")
+        nueva = pagina.locator('#lienzo [data-elemento="text"] polygon').bounding_box()
+        movido = nueva["x"] + nueva["width"] / 2 - x
+        revisar(abs(movido - 60) < 3 + 8, f"el texto quedó corrido {movido:.1f} px en vez de 60 px (± imán de 8 px)")
+        revisar(pagina.locator('#lienzo [data-elemento="text"].elegido').count() == 1, "el texto no quedó elegido")
+        dy = despues["text_dy"]
+        pagina.keyboard.press("ArrowUp")
+        pagina.keyboard.press("ArrowUp")
+        pagina.wait_for_timeout(100)
+        esperar()
+        esperado = dy + 2 * 100 / despues["height"]
+        revisar(abs(datos()["text_dy"] - esperado) < 0.02,
+                f"dos flechas arriba no subieron 2 mm ({dy} → {datos()['text_dy']}, esperaba {esperado:.2f})")
+        pagina.click('[data-restablecer="text"]')
+        pagina.wait_for_timeout(100)
+        esperar()
+        revisar(datos()["text_dx"] == 0 and datos()["text_dy"] == 0, "«Restablecer posición» no volvió al centro")
+
+        # Imán: soltar el texto a 5 px del centro lo deja centrado.
+        caja = pagina.locator('#lienzo [data-elemento="text"] polygon').bounding_box()
+        x, y = caja["x"] + caja["width"] / 2, caja["y"] + caja["height"] / 2
+        pagina.mouse.move(x, y)
+        pagina.mouse.down()
+        pagina.mouse.move(x + 40, y, steps=4)
+        pagina.mouse.move(x + 5, y, steps=4)
+        revisar(pagina.locator("#lienzo .guias line").count() >= 1, "no se ve la guía del imán")
+        pagina.mouse.up()
+        pagina.wait_for_timeout(100)
+        esperar()
+        revisar(datos()["text_dx"] == 0, f"el imán no dejó el texto centrado (Despl. X = {datos()['text_dx']})")
+
+        # Manija de una esquina: alejarla 1,5 veces del centro agranda el texto 1,5 veces.
+        escala = datos()["text_scale_pct"]
+        pagina.locator('#lienzo [data-elemento="text"] polygon').click()
+        manija = pagina.locator('#lienzo .manijas [data-manija="escalar"]').nth(2).bounding_box()
+        caja = pagina.locator('#lienzo [data-elemento="text"] polygon').bounding_box()
+        cx, cy = caja["x"] + caja["width"] / 2, caja["y"] + caja["height"] / 2
+        mx, my = manija["x"] + manija["width"] / 2, manija["y"] + manija["height"] / 2
+        pagina.mouse.move(mx, my)
+        pagina.mouse.down()
+        pagina.mouse.move(cx + (mx - cx) * 1.5, cy + (my - cy) * 1.5, steps=6)
+        pagina.mouse.up()
+        pagina.wait_for_timeout(100)
+        esperar()
+        revisar(abs(datos()["text_scale_pct"] / escala - 1.5) < 0.02,
+                f"la manija no agrandó 1,5 veces ({escala} → {datos()['text_scale_pct']})")
+
+        # Manija de giro: llevarla del lado de arriba al lado derecho gira 90° en el sentido del reloj (‑90°).
+        manija = pagina.locator('#lienzo .manijas [data-manija="girar"]').bounding_box()
+        caja = pagina.locator('#lienzo [data-elemento="text"] polygon').bounding_box()
+        cx, cy = caja["x"] + caja["width"] / 2, caja["y"] + caja["height"] / 2
+        mx, my = manija["x"] + manija["width"] / 2, manija["y"] + manija["height"] / 2
+        radio = cy - my
+        pagina.mouse.move(mx, my)
+        pagina.mouse.down()
+        pagina.mouse.move(cx + radio * 0.7, cy - radio * 0.7, steps=4)
+        pagina.mouse.move(cx + radio, cy, steps=4)
+        pagina.mouse.up()
+        pagina.wait_for_timeout(100)
+        esperar()
+        revisar(abs(datos()["text_rotation"] + 90) < 1, f"la manija no giró ‑90° ({datos()['text_rotation']})")
+        editar_como_persona(pagina, {"text_rotation": 0, "text_scale_pct": escala})
+
+    # Deshacer / rehacer (botones y teclado).
+    texto_antes, ancho_antes = datos()["text"], datos()["width"]
+    editar_como_persona(pagina, {"text": "DESHACER"})
+    editar_como_persona(pagina, {"width": 333.0})
+    pagina.click("#btn-deshacer")
+    pagina.wait_for_timeout(100)
+    esperar()
+    revisar(datos()["width"] == ancho_antes and datos()["text"] == "DESHACER", "Deshacer no volvió el ancho")
+    pagina.click("#lienzo")
+    pagina.keyboard.press("Control+z")
+    pagina.wait_for_timeout(100)
+    esperar()
+    revisar(datos()["text"] == texto_antes, f"Ctrl + Z no volvió el texto ({datos()['text']!r})")
+    pagina.click("#btn-rehacer")
+    pagina.wait_for_timeout(100)
+    esperar()
+    pagina.keyboard.press("Control+y")
+    pagina.wait_for_timeout(100)
+    esperar()
+    revisar(datos()["text"] == "DESHACER" and datos()["width"] == 333.0, "Rehacer no repitió los dos cambios")
+    revisar(pagina.is_disabled("#btn-rehacer"), "Rehacer sigue activo sin nada para rehacer")
+    revisar(pagina.input_value('[data-campo="width"]') == "333", "el formulario no muestra lo rehecho")
+
     # Fuente con el selector.
     editar_como_persona(pagina, {"font": "Bebas Neue"})
     revisar(datos()["font"] == "Bebas Neue", "el selector de fuentes no cambió la fuente")

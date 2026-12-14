@@ -10,6 +10,8 @@
   <header class="barra">
     <h1>SignWEB</h1>
     <nav class="acciones">
+      <button id="btn-deshacer" disabled title="Deshacer (Ctrl + Z)" aria-label="Deshacer">↶</button>
+      <button id="btn-rehacer" disabled title="Rehacer (Ctrl + Y)" aria-label="Rehacer">↷</button>
       <button id="btn-nuevo" disabled>Nuevo</button>
       <label class="boton archivo apagado" id="btn-abrir">Abrir…
         <input id="abrir" type="file" accept=".sfg,application/json" disabled>
@@ -111,9 +113,9 @@
 
     <section class="vista" aria-label="Vista previa">
       <p id="datos" class="datos"></p>
-      <div id="lienzo"><p class="vacio">Cargando el motor de SignForge…</p></div>
+      <div id="lienzo" tabindex="0" title="Arrastrá un texto o el adorno para moverlo (con Mayúsculas, en un solo eje y sin imán). Las esquinas cambian el tamaño y el punto de arriba lo gira (con Mayúsculas, de a 15°). Las flechas lo mueven 1 mm (con Mayúsculas, 10 mm)."><p class="vacio">Cargando el motor de SignForge…</p></div>
       <div class="leyenda" aria-hidden="true">
-        <span><i class="chapa"></i>Chapa</span><span><i class="puente"></i>Puentes</span><span><i class="aviso"></i>Avisos</span>
+        <span><i class="chapa"></i>Chapa</span><span><i class="puente"></i>Puentes</span><span><i class="aviso"></i>Avisos</span><span class="ayuda-arrastre">Arrastrá para mover · esquinas = tamaño · punto de arriba = giro · flechas = 1 mm</span>
       </div>
       <div id="avisos" hidden>
         <ul></ul>
