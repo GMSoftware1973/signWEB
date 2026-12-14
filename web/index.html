@@ -31,6 +31,7 @@
       </div>
     </nav>
     <p id="estado" role="status">Cargando el motor…</p>
+    <button id="btn-cuenta" class="cuenta" disabled>Ingresar</button>
   </header>
 
   <main>
@@ -148,6 +149,37 @@
     <div class="grilla"></div>
   </dialog>
 
+  <dialog id="dialogo-cuenta" class="cuenta" aria-labelledby="titulo-cuenta">
+    <header>
+      <h2 id="titulo-cuenta">Tu cuenta de SignWEB</h2>
+      <button class="cerrar" data-cerrar aria-label="Cerrar">✕</button>
+    </header>
+    <div class="cuerpo-cuenta">
+      <div id="cuenta-ingreso">
+        <button id="cuenta-google" class="google">Continuar con Google</button>
+        <p class="separador">o con tu correo</p>
+        <form id="cuenta-form">
+          <label class="campo">Correo <input id="cuenta-correo" type="email" autocomplete="email" required></label>
+          <label class="campo">Contraseña <input id="cuenta-clave" type="password" autocomplete="current-password" minlength="6"></label>
+          <div class="botones-cuenta">
+            <button type="submit" class="principal">Ingresar</button>
+            <button type="button" id="cuenta-crear" class="secundario">Crear cuenta</button>
+          </div>
+          <button type="button" id="cuenta-olvide" class="enlace">Olvidé mi contraseña</button>
+        </form>
+      </div>
+      <div id="cuenta-dentro" hidden>
+        <p>Ingresaste como <b id="cuenta-quien"></b>.</p>
+        <p id="cuenta-sin-verificar" class="aviso-cuenta" hidden>Tu correo todavía no está confirmado: buscá el
+          correo de SignWEB en tu bandeja (o en spam).
+          <button type="button" id="cuenta-reenviar" class="enlace">Mandarlo de nuevo</button></p>
+        <button id="cuenta-salir" class="secundario">Salir</button>
+      </div>
+      <p id="cuenta-aviso" role="status" hidden></p>
+    </div>
+  </dialog>
+
   <script src="app.js?v=__VERSION__"></script>
+  <script type="module" src="cuentas.js?v=__VERSION__"></script>
 </body>
 </html>

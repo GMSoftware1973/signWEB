@@ -515,6 +515,33 @@ def probar_graficos(pagina) -> list[str]:
     return problemas
 
 
+def probar_cuenta(pagina) -> list[str]:
+    """Ingreso: el botón, el diálogo y un error real del servidor de Firebase (sin crear cuentas)."""
+    problemas = []
+
+    def revisar(condicion, texto):
+        if not condicion:
+            problemas.append("Cuenta: " + texto)
+
+    pagina.wait_for_function("window.cuentas && !document.getElementById('btn-cuenta').disabled", timeout=30_000)
+    revisar(pagina.inner_text("#btn-cuenta") == "Ingresar", "el botón no dice «Ingresar» sin cuenta")
+    pagina.click("#btn-cuenta")
+    revisar(pagina.is_visible("#dialogo-cuenta") and pagina.is_visible("#cuenta-google"), "no se abrió el diálogo")
+    pagina.fill("#cuenta-correo", "no-existe-signweb-prueba@example.com")
+    pagina.fill("#cuenta-clave", "clave-equivocada")
+    pagina.click("#cuenta-form button[type=submit]")
+    pagina.wait_for_selector("#cuenta-aviso:not([hidden])", timeout=30_000)
+    aviso = pagina.inner_text("#cuenta-aviso")
+    revisar(aviso == "El correo o la contraseña no coinciden.", f"el error del servidor no se tradujo: {aviso!r}")
+    pagina.fill("#cuenta-clave", "123")
+    pagina.click("#cuenta-crear")
+    pagina.wait_for_function("document.getElementById('cuenta-aviso').textContent.includes('6 caracteres')",
+                             timeout=30_000)
+    pagina.screenshot(path=str(SALIDA / "cuenta.png"))
+    pagina.click("#dialogo-cuenta [data-cerrar]")
+    return problemas
+
+
 def main() -> int:
     from armar import armar
 
@@ -552,6 +579,7 @@ def main() -> int:
             resultado["mediciones_pagina"] = pagina.evaluate("window.signweb.mediciones")
             resultado["problemas"] += probar_interfaz(pagina)
             resultado["problemas"] += probar_graficos(pagina)
+            resultado["problemas"] += probar_cuenta(pagina)
             pagina.screenshot(path=str(SALIDA / "pagina.png"), full_page=True)
 
             # Segunda visita: Pyodide y las ruedas ya están en la caché del navegador.

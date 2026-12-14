@@ -167,6 +167,21 @@ details[open] { padding-bottom: .7rem; }
 .corregir { display: flex; align-items: center; gap: 1rem; }
 .corregir .casilla { margin: 0; color: var(--sub); }
 
+/* Cuenta */
+.barra .cuenta { margin-left: .6rem; max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+dialog.cuenta { width: min(420px, 92vw); }
+.cuerpo-cuenta { padding: 1rem; display: grid; gap: .6rem; }
+.cuerpo-cuenta .google { width: 100%; padding: .6rem; font-weight: 600; }
+.separador { text-align: center; color: var(--sub); margin: .2rem 0; font-size: .9rem; }
+#cuenta-form { display: grid; gap: .5rem; }
+#cuenta-form input { width: 100%; }
+.botones-cuenta { display: flex; gap: .5rem; }
+.botones-cuenta button { flex: 1; }
+.enlace { border: 0; background: transparent; color: var(--acento); padding: 0; text-decoration: underline; cursor: pointer; }
+.aviso-cuenta { background: #fff6e0; border-radius: 6px; padding: .5rem .6rem; font-size: .9rem; }
+#cuenta-aviso { margin: 0; font-size: .9rem; }
+#cuenta-aviso.error { color: #b3261e; }
+
 /* Galería de modelos y marcos */
 dialog {
   width: min(960px, 92vw); max-height: 86vh; padding: 0; border: 0; border-radius: 12px;

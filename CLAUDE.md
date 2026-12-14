@@ -70,3 +70,12 @@ Railway; tendrá su propio producto en Polar, su propio webhook y su propia base
   reemplaza_adorno|texto|fuente` (centro en % del cartel, y hacia arriba). Se arrastran como los textos.
 - Agregar un logo carga OpenCV antes (10,7 MB, una vez) para ubicarlo en un lugar libre.
 - Miniaturas de los 113 pictogramas en `web/miniaturas/pictogramas/` (`herramientas/miniaturas.py`).
+
+## Cuentas (14-dic-2026)
+- Firebase `signweb-46d46` (Authentication con Google y correo; dominio autorizado gmsoftware1973.github.io). La
+  configuración web está en `web/cuentas.js` (no es secreta). **Decisión de Max: por ahora solo ingreso**, sin cupo
+  ni Pro; el editor anda igual con o sin cuenta.
+- Firebase 13.5.0 se sirve desde el sitio: `armar.py` baja el paquete npm (huella SHA-512), toma
+  `firebase-app.js` / `firebase-auth.js` y cambia las direcciones de gstatic por `./`.
+- La prueba manda un ingreso con un correo que no existe y espera «El correo o la contraseña no coinciden.» (llega
+  de identitytoolkit.googleapis.com, permitido en la nube). No crea cuentas. Google (ventana emergente) no se prueba.
