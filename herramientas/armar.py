@@ -33,6 +33,39 @@ HUELLAS = {
         "430b78efc0cff3365461ff79e0d0a944cda17253171d5a4f8cf4615ebde08541",
 }
 
+# Firebase (cuentas): se sirve desde el mismo sitio. Del paquete npm se toman las versiones «CDN» (módulos ES ya
+# armados) y se cambia la dirección de gstatic por la copia local.
+FIREBASE_VERSION = "13.5.0"
+FIREBASE_URL = f"https://registry.npmjs.org/firebase/-/firebase-{FIREBASE_VERSION}.tgz"
+FIREBASE_SHA512 = "9UzXCKt0Gei0zrrU5C0jGx8huEfgtcjGmKezd+a43QgPe0/E3IK4G5r8Pl76CbaurPuPFLV8N1xVK/IX+mPfkg=="
+FIREBASE_ARCHIVOS = ("firebase-app.js", "firebase-auth.js")
+
+
+def _firebase(destino: Path) -> None:
+    import base64
+    from hashlib import sha512
+    import tarfile
+
+    CACHE.mkdir(parents=True, exist_ok=True)
+    paquete = CACHE / f"firebase-{FIREBASE_VERSION}.tgz"
+    if not paquete.is_file():
+        print("Bajando Firebase", FIREBASE_VERSION)
+        with urllib.request.urlopen(FIREBASE_URL, timeout=120) as respuesta:
+            paquete.write_bytes(respuesta.read())
+    if base64.b64encode(sha512(paquete.read_bytes()).digest()).decode() != FIREBASE_SHA512:
+        paquete.unlink()
+        raise SystemExit("El paquete de Firebase no coincide con la huella esperada.")
+    destino.mkdir(parents=True)
+    gstatic = f"https://www.gstatic.com/firebasejs/{FIREBASE_VERSION}/"
+    with tarfile.open(paquete) as tar:
+        for nombre in FIREBASE_ARCHIVOS:
+            texto = tar.extractfile(f"package/{nombre}").read().decode("utf-8")
+            texto = texto.replace(gstatic, "./")
+            texto = texto.split("\n//# sourceMappingURL=")[0] + "\n"
+            if "gstatic.com" in texto:
+                raise SystemExit(f"{nombre} todavía pide algo a gstatic.com.")
+            (destino / nombre).write_text(texto, encoding="utf-8")
+
 
 def _rueda(nombre: str) -> Path:
     CACHE.mkdir(parents=True, exist_ok=True)
@@ -62,7 +95,7 @@ def _zip_motor(destino: Path) -> None:
 
 # Archivos que se piden con «?v=versión»: así el navegador nunca mezcla los de un despliegue anterior que tenga en
 # caché (GitHub Pages los deja 10 minutos) con los nuevos.
-CON_VERSION = ("index.html", "estilos.css", "app.js", "worker.js", "motor.zip")
+CON_VERSION = ("index.html", "estilos.css", "app.js", "worker.js", "motor.zip", "cuentas.js")
 
 
 def _poner_version() -> str:
@@ -70,7 +103,7 @@ def _poner_version() -> str:
     for nombre in CON_VERSION:
         huella.update((DIST / nombre).read_bytes())
     version = huella.hexdigest()[:12]
-    for nombre in ("index.html", "app.js", "worker.js"):
+    for nombre in ("index.html", "app.js", "worker.js", "cuentas.js"):
         ruta = DIST / nombre
         ruta.write_text(ruta.read_text(encoding="utf-8").replace("__VERSION__", version), encoding="utf-8")
     return version
@@ -86,6 +119,7 @@ def armar() -> Path:
     (DIST / "fuentes").mkdir()
     for fuente in sorted((RAIZ / "motor" / "data" / "fonts").glob("*.ttf")):
         shutil.copy2(fuente, DIST / "fuentes" / fuente.name)
+    _firebase(DIST / "firebase" / FIREBASE_VERSION)
     (DIST / "ruedas").mkdir()
     for nombre in RUEDAS:
         shutil.copy2(_rueda(nombre), DIST / "ruedas" / nombre)

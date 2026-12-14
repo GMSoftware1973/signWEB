@@ -99,6 +99,17 @@ details[open] { padding-bottom: .7rem; }
 .numero button { padding: 0 .45rem; border-radius: 0; font-size: .9rem; }
 .numero button:last-child { border-radius: 0 6px 6px 0; }
 .invalido input, input.invalido { border-color: var(--error); background: #fff3f3; }
+.agregar-grafico { display: flex; gap: .4rem; flex-wrap: wrap; margin: .2rem 0 .5rem; }
+#lista-capas { list-style: none; margin: 0 0 .5rem; padding: 0; display: grid; gap: .25rem; }
+#lista-capas li { display: flex; align-items: center; gap: .5rem; padding: .3rem .45rem; border: 1px solid var(--borde);
+  border-radius: 6px; cursor: pointer; background: var(--tarjeta); }
+#lista-capas li[aria-selected="true"] { border-color: var(--acento); box-shadow: 0 0 0 1px var(--acento) inset; }
+#lista-capas li img { width: 28px; height: 28px; object-fit: contain; }
+#lista-capas li span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#lista-capas li small { color: var(--sub); }
+.titulo-capa { margin: 0 0 .4rem; font-weight: 600; }
+#capa-elegida { border-top: 1px dashed var(--borde); padding-top: .5rem; }
+#capa-elegida .acciones-capa { display: flex; gap: .4rem; margin-top: .5rem; }
 .casilla { display: flex; align-items: center; gap: .45rem; margin: .35rem 0 .5rem; cursor: pointer; }
 .casilla input { width: 16px; height: 16px; accent-color: var(--acento); }
 
@@ -155,6 +166,21 @@ details[open] { padding-bottom: .7rem; }
 #avisos li.bloqueo { color: var(--error); font-weight: 600; }
 .corregir { display: flex; align-items: center; gap: 1rem; }
 .corregir .casilla { margin: 0; color: var(--sub); }
+
+/* Cuenta */
+.barra .cuenta { margin-left: .6rem; max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+dialog.cuenta { width: min(420px, 92vw); }
+.cuerpo-cuenta { padding: 1rem; display: grid; gap: .6rem; }
+.cuerpo-cuenta .google { width: 100%; padding: .6rem; font-weight: 600; }
+.separador { text-align: center; color: var(--sub); margin: .2rem 0; font-size: .9rem; }
+#cuenta-form { display: grid; gap: .5rem; }
+#cuenta-form input { width: 100%; }
+.botones-cuenta { display: flex; gap: .5rem; }
+.botones-cuenta button { flex: 1; }
+.enlace { border: 0; background: transparent; color: var(--acento); padding: 0; text-decoration: underline; cursor: pointer; }
+.aviso-cuenta { background: #fff6e0; border-radius: 6px; padding: .5rem .6rem; font-size: .9rem; }
+#cuenta-aviso { margin: 0; font-size: .9rem; }
+#cuenta-aviso.error { color: #b3261e; }
 
 /* Galería de modelos y marcos */
 dialog {

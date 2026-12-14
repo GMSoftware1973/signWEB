@@ -9,19 +9,26 @@ Lo que la página todavía no edita (capas agregadas, grupos, puentes a mano, di
 se conserva tal cual al abrir y guardar un .sfg.
 """
 
+from base64 import b64decode, b64encode
 from dataclasses import replace
+from io import BytesIO
 import json
 from pathlib import Path
+import re
 import time
 
 import compat_web  # noqa: F401  (antes que el motor)
 from core.autocorrect import autocorrect
 from core.dxf import export_dxf
-from core.figuras import FRAME_FAMILIES
+from core.bridges import remap_component_bridges
+from core.figuras import FRAME_FAMILIES, artwork_viewport, frame_shape, in_viewport
+from core.groups import remap_groups, remap_layer_states
+from core.pictograms import GRUPOS, pictogram_placement
 from core.pipeline import generate
 from core.png import export_png
 from core.storage import load_project, save_project
 from core.svg import export_svg
+from core.spec import MAX_LOGO_PAYLOAD, LogoSpec, PictogramSpec, TextLayerSpec, graphic_key, layer_width_limits
 from core.templates import TEMPLATES
 from core.typography import FONTS
 
@@ -49,6 +56,16 @@ RANGOS = {
     **{f"{k}_rotation": (-180, 180, 1) for k in COMPONENTES},
     **{f"{k}_d{eje}": (-100, 100, .5) for k in COMPONENTES for eje in "xy"},
 }
+# Gráficos agregados (pictogramas, logos y textos copiados). La página los ve como campos «capa:i:campo».
+RANGOS_CAPA = {
+    "x": (0, 100, .5), "y": (0, 100, .5), "ancho": (1, 100, .5), "giro": (-180, 180, 1),
+    "umbral": (-100, 100, 1), "suavizado": (0, 5, .1), "area_minima": (0, 10_000, .5),
+}
+MASCARAS = {"auto": "Quitar fondo", "dark": "Lo oscuro", "light": "Lo claro", "color": "Un color"}
+# Campo de la página → atributo del motor (logo / pictograma / texto).
+CAMPOS_CAPA = {"ancho": "width_pct", "giro": "rotation", "mascara": "mask", "umbral": "threshold",
+               "suavizado": "smooth", "area_minima": "min_area", "color": "color",
+               "reemplaza_adorno": "replace_ornament", "texto": "text", "fuente": "font"}
 _estado = {"spec": TEMPLATES["rectangular"].default, "result": None}
 
 
@@ -61,6 +78,10 @@ def catalogo() -> str:
                    for familia, marcos in FRAME_FAMILIES.items()],
         "fuentes": [{"nombre": nombre, "archivo": archivo} for nombre, archivo in FONTS.items()],
         "rangos": RANGOS,
+        "pictogramas": [{"grupo": grupo, "iconos": [{"clave": k, "nombre": v[0]} for k, v in iconos.items()]}
+                        for grupo, iconos in GRUPOS.items()],
+        "rangos_capa": RANGOS_CAPA,
+        "mascaras": MASCARAS,
     }, ensure_ascii=False)
 
 
@@ -73,8 +94,151 @@ def _datos() -> dict:
         datos[f"{k}_dx"], datos[f"{k}_dy"] = round(dx * 100, 6), round(dy * 100, 6)
     datos.update(template=spec.template, plantilla_nombre=plantilla.name, marco_plantilla=plantilla.frame,
                  tiene_adorno=plantilla.ornament is not None,
-                 capas_extra=len(spec.layers) + (spec.logo is not None))
+                 capas_extra=0, capas=[])
+    for i, capa in enumerate(spec.graphics):
+        tipo = "logo" if isinstance(capa, LogoSpec) else "pictograma" if isinstance(capa, PictogramSpec) else "texto"
+        nombre = (capa.name if tipo == "logo" else _nombre_pictograma(capa.icon) if tipo == "pictograma"
+                  else capa.text)
+        datos["capas"].append({"clave": graphic_key(i), "tipo": tipo, "nombre": nombre,
+                               "icono": capa.icon if tipo == "pictograma" else None,
+                               "ancho_limites": list(layer_width_limits(capa))})
+        datos[f"capa:{i}:x"], datos[f"capa:{i}:y"] = (round(v * 100, 4) for v in capa.center)
+        for campo, atributo in CAMPOS_CAPA.items():
+            if hasattr(capa, atributo):
+                datos[f"capa:{i}:{campo}"] = getattr(capa, atributo)
     return datos
+
+
+def _nombre_pictograma(clave):
+    return next((iconos[clave][0] for iconos in GRUPOS.values() if clave in iconos), clave)
+
+
+def _con_capas(spec, capas, **otros):
+    # El motor viejo guardaba un solo logo en `logo`; acá todo va en `layers`.
+    return replace(spec, logo=None, layers=tuple(capas), **otros)
+
+
+def _ubicar(grafico):
+    """Lugar libre para un gráfico nuevo, como _guess_graphic_placement del escritorio."""
+    from shapely.geometry import box
+
+    spec = _estado["spec"]
+    plantilla = TEMPLATES[spec.template]
+    chapa = frame_shape(spec.frame or plantilla.frame, spec.width, spec.height)
+    if spec.mode == "relief":
+        chapa = box(0, 0, spec.width, spec.height)
+    reemplaza = isinstance(grafico, LogoSpec) and grafico.replace_ornament
+    if reemplaza and plantilla.ornament_box is not None:
+        vista = artwork_viewport(chapa, spec.width, spec.height, spec.frame)
+        x0, y0, x1, y1 = in_viewport(plantilla.ornament_box, vista)
+        candidatos = [((x0 + x1) / 2, (y0 + y1) / 2)]
+    else:
+        candidatos = [grafico.center, *((x, y) for y in (.82, .68, .50, .32, .18) for x in (.5, .25, .75, .15, .85))]
+    if isinstance(grafico, LogoSpec):
+        from core.logo import logo_placement
+        forma, _, _ = logo_placement(grafico, spec.width, spec.height)
+    else:
+        forma, _, _ = pictogram_placement(grafico, spec.width, spec.height)
+    x0, y0, x1, y1 = forma.bounds
+    proporcion = (y1 - y0) / (x1 - x0)
+    resultado = _estado["result"] or generate(spec)
+    ocupado = [box(*b).buffer(3) for clave, b in resultado.layout
+               if clave not in resultado.hidden_layers and not (clave == "ornament" and reemplaza)]
+    for tam in (grafico.width_pct, 19, 15, 11, 8):
+        medio = tam * spec.width / 200
+        for x, y in candidatos:
+            cx, cy = x * spec.width, y * spec.height
+            caja = box(cx - medio, cy - medio * proporcion, cx + medio, cy + medio * proporcion)
+            if chapa.contains_properly(caja) and not any(caja.intersects(item) for item in ocupado):
+                return replace(grafico, center=(x, y), width_pct=tam)
+    return grafico
+
+
+def _agregar(grafico) -> str:
+    spec = _estado["spec"]
+    try:
+        grafico = _ubicar(grafico)
+    except (ValueError, ModuleNotFoundError):
+        pass  # como en el escritorio: si no se puede medir (logo sin dibujo, OpenCV sin cargar), queda donde está
+    _estado["spec"] = _con_capas(spec, (*spec.graphics, grafico))
+    _estado["result"] = None
+    return estado()
+
+
+def agregar_pictograma(clave: str) -> str:
+    if not any(clave in iconos for iconos in GRUPOS.values()):
+        raise ValueError("El pictograma no está disponible.")
+    return _agregar(PictogramSpec(clave))
+
+
+def agregar_logo(nombre: str, contenido) -> str:
+    """Imagen PNG o JPG → logo (se guarda como PNG dentro del proyecto, igual que el escritorio)."""
+    from PIL import Image
+
+    try:
+        crudo = contenido.to_bytes() if hasattr(contenido, "to_bytes") else bytes(contenido)  # Uint8Array de JS
+        with Image.open(BytesIO(crudo)) as imagen:
+            if imagen.format not in ("PNG", "JPEG") or getattr(imagen, "n_frames", 1) != 1:
+                raise ValueError("Elegí una imagen PNG o JPG de una sola imagen.")
+            if imagen.width * imagen.height > 20_000_000:
+                raise ValueError("La imagen supera los 20 megapíxeles. Reducí su tamaño para importarla.")
+            rgba = imagen.convert("RGBA")
+    except (OSError, Image.DecompressionBombError):
+        raise ValueError("No se pudo abrir la imagen.") from None
+    for lado in (1400, 900, 700):
+        rgba.thumbnail((lado, lado), Image.Resampling.LANCZOS)
+        with BytesIO() as salida:
+            rgba.save(salida, format="PNG", optimize=True)
+            datos = b64encode(salida.getvalue()).decode("ascii")
+        if len(datos) <= MAX_LOGO_PAYLOAD:
+            break
+    else:
+        raise ValueError("La imagen es demasiado grande para guardarla en el proyecto.")
+    spec = _estado["spec"]
+    plantilla = TEMPLATES[spec.template]
+    reemplaza = not spec.graphics and plantilla.ornament is not None and spec.template_ornament
+    base = Path(nombre).stem[:255] or "logo"
+    return _agregar(LogoSpec(base, datos, replace_ornament=reemplaza))
+
+
+def borrar_capa(indice: int) -> str:
+    spec = _estado["spec"]
+    capas = list(spec.graphics)
+    if not 0 <= indice < len(capas):
+        raise ValueError("El gráfico ya no está.")
+    del capas[indice]
+    mapa = {graphic_key(j): graphic_key(j - 1) for j in range(indice + 1, len(spec.graphics))}
+    mapa[graphic_key(indice)] = None
+    _estado["spec"] = _con_capas(
+        spec, capas, groups=remap_groups(spec.groups, mapa), layer_states=remap_layer_states(spec.layer_states, mapa),
+        component_bridges=remap_component_bridges(spec.component_bridges, mapa))
+    _estado["result"] = None
+    return estado()
+
+
+def _cambios_de_capas(spec, cambios):
+    por_capa = {}
+    for clave, valor in cambios.items():
+        if m := re.fullmatch(r"capa:(\d+):(\w+)", clave):
+            por_capa.setdefault(int(m[1]), {})[m[2]] = valor
+    if not por_capa:
+        return {}
+    capas = list(spec.graphics)
+    for i, campos in por_capa.items():
+        if not 0 <= i < len(capas):
+            raise ValueError("El gráfico ya no está.")
+        capa, nuevos = capas[i], {}
+        if "x" in campos or "y" in campos:
+            x, y = capa.center
+            nuevos["center"] = (float(campos.get("x", x * 100)) / 100, float(campos.get("y", y * 100)) / 100)
+        for campo, valor in campos.items():
+            atributo = CAMPOS_CAPA.get(campo)
+            if atributo and hasattr(capa, atributo):
+                actual = getattr(capa, atributo)
+                nuevos[atributo] = (bool(valor) if isinstance(actual, bool) else float(valor)
+                                    if isinstance(actual, (int, float)) else str(valor))
+        capas[i] = replace(capa, **nuevos)
+    return {"logo": None, "layers": tuple(capas)}
 
 
 def estado() -> str:
@@ -126,6 +290,7 @@ def cambiar(cambios_json: str) -> str:
             dx = float(cambios.get(f"{k}_dx", dx * 100)) / 100
             dy = float(cambios.get(f"{k}_dy", dy * 100)) / 100
             valores[f"{k}_offset"] = (dx, dy)
+    valores.update(_cambios_de_capas(spec, cambios))
     cantidad = valores.get("mounting_count", spec.mounting_count)
     if len(spec.mounting_diameters) > cantidad:
         valores["mounting_diameters"] = spec.mounting_diameters[:cantidad]
@@ -175,7 +340,8 @@ def _vista_svg(result) -> str:
     marcos = dict(result.layout_frames)
     elementos = []
     for clave, forma in result.layout_artwork:
-        if clave not in COMPONENTES or clave in result.hidden_layers or clave not in marcos:
+        movible = clave in COMPONENTES or clave == "logo" or clave.startswith("graphic:")
+        if not movible or clave in result.hidden_layers or clave not in marcos:
             continue
         esquinas = " ".join(f"{x - x0:.3f},{y1 - y:.3f}" for x, y in marcos[clave])
         elementos.append(f'<g data-elemento="{clave}"><path d="{_trazo(forma, x0, y1)}"/>'
