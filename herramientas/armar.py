@@ -60,6 +60,22 @@ def _zip_motor(destino: Path) -> None:
             z.write(ruta, ruta.name)
 
 
+# Archivos que se piden con «?v=versión»: así el navegador nunca mezcla los de un despliegue anterior que tenga en
+# caché (GitHub Pages los deja 10 minutos) con los nuevos.
+CON_VERSION = ("index.html", "estilos.css", "app.js", "worker.js", "motor.zip")
+
+
+def _poner_version() -> str:
+    huella = sha256()
+    for nombre in CON_VERSION:
+        huella.update((DIST / nombre).read_bytes())
+    version = huella.hexdigest()[:12]
+    for nombre in ("index.html", "app.js", "worker.js"):
+        ruta = DIST / nombre
+        ruta.write_text(ruta.read_text(encoding="utf-8").replace("__VERSION__", version), encoding="utf-8")
+    return version
+
+
 def armar() -> Path:
     if DIST.exists():
         shutil.rmtree(DIST)
@@ -73,6 +89,7 @@ def armar() -> Path:
     (DIST / "ruedas").mkdir()
     for nombre in RUEDAS:
         shutil.copy2(_rueda(nombre), DIST / "ruedas" / nombre)
+    _poner_version()
     total = sum(p.stat().st_size for p in DIST.rglob("*") if p.is_file())
     print(f"Sitio armado en {DIST} ({total / 1e6:.1f} MB propios; Pyodide viene aparte del CDN)")
     return DIST
