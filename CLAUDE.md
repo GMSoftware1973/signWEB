@@ -1,0 +1,39 @@
+# SignWEB — contexto para Claude
+
+SignForge (diseño de carteles calados para plasma / láser / CNC, de GMSoftware) en el navegador. El cálculo corre en
+la PC del usuario con Pyodide. **Producto independiente** de SignForge de escritorio (decisión de Max, 14-dic-2026):
+no reconoce compras de escritorio ni usa sus claves, código de PC, clave maestra ni el servicio de licencias de
+Railway; tendrá su propio producto en Polar, su propio webhook y su propia base de cuentas.
+
+## Cómo trabajar con Max
+- Todo en **español** rioplatense (código, comentarios, textos de la página). Coma decimal en pantalla.
+- Cambios en **rama aparte** y con PR; Max revisa y pasa a `main`.
+- Ser honesto: qué está medido, qué es estimación y qué no se pudo probar.
+- El repo `signforge` (escritorio) es de **solo lectura** desde acá: el motor se copia con
+  `herramientas/sincronizar_motor.py`; nunca se edita `motor/`.
+
+## Plan (ver el documento «SignForge en la web: análisis de factibilidad»)
+- Etapa 0 · prueba técnica (hecha, 14-dic): Pyodide + motor sin cambios + exportar los 4 formatos.
+- Etapa 1 · editor básico (plantillas, texto, fuentes, marcos, vista previa, avisos, .sfg, exportar).
+- Etapa 2 · cuentas (Firebase, Google y correo) + cupo de 3 diseños y Pro por cuenta verificados en el servidor.
+- Etapa 3 · paridad con el escritorio (manijas, guías, puentes manuales, grupos, logos, pictogramas, historial).
+- Etapa 4 · publicación (Netlify u otro estático; GitHub Pages pide plan pago con repo privado).
+
+## Lo aprendido en la Etapa 0 (14-dic-2026)
+- Pyodide 314.0.8 (Python 3.14, ABI `pyemscripten_2026_0`) trae shapely 2.1.2 / **GEOS 3.12.1**, numpy 2.4.6,
+  Pillow 12.2.0, OpenCV 4.11, fontTools 4.62.1. ezdxf 1.4.5 (rueda pura) y uharfbuzz 0.57.0 (rueda wasm) van en
+  `dist/ruedas/`.
+- **GEOS 3.12.1 en WebAssembly calcula mal la distancia de Hausdorff entre dos LinearRing** (dos anillos
+  idénticos dan 323,1 en vez de 0): rompía la verificación del DXF. `web/py/compat_web.py` la calcula sobre
+  LineString. Cualquier otro ajuste de Pyodide va ahí, no en `motor/`.
+- El worker es **de tipo módulo** y carga `pyodide.mjs` con `import()`: `importScripts` de `pyodide.js` falló en
+  Chromium (headless, detrás del proxy de la nube) aunque la respuesta era 200.
+- Medido en Chromium (nube): arranque ~7 s (con o sin caché: lo domina iniciar Python e importar el motor), 16,2 MB
+  de descarga + 10,7 MB de OpenCV si hay logo; generar 1,5 a 8 veces más lento que el escritorio (OB8: 0,4 s vs
+  0,05 s); exportar DXF 0,3 a 1,3 s. Desvío máximo con el escritorio: 0,0005 mm (Medallón; GEOS 3.12 vs 3.13).
+
+## Cómo probar
+- `python herramientas/armar.py` → `dist/`; `python -m http.server -d dist`.
+- `python pruebas/prueba_navegador.py` (dependencias en `pruebas/requirements.txt`; en la nube de Claude:
+  venv aparte, `SIGNWEB_CHROMIUM=/opt/pw-browsers/chromium`, y `cdn.jsdelivr.net` permitido en la red del entorno).
+  Tiene que terminar en «OK: 6 casos × 4 formatos coinciden».

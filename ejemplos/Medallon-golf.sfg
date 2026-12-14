@@ -1,0 +1,93 @@
+{
+  "schema": "signforge/7",
+  "units": "mm",
+  "template": "golf",
+  "text": "NOMBRE",
+  "width": 340,
+  "height": 380,
+  "thickness": 2.0,
+  "mounting_holes": false,
+  "font": "Montserrat ExtraBold",
+  "cap_height_mm": null,
+  "shaping": true,
+  "bridge_mode": "auto",
+  "bridge_width_mm": null,
+  "mode": "cutout",
+  "subtitle": "",
+  "border": true,
+  "automatic_bridges": true,
+  "manual_bridges": [],
+  "hole_diameter_mm": null,
+  "tracking_percent": 3,
+  "logo": null,
+  "text_offset": [
+    0,
+    0
+  ],
+  "subtitle_offset": [
+    0,
+    0
+  ],
+  "frame": null,
+  "subtitle_font": null,
+  "text_scale_pct": 100,
+  "subtitle_scale_pct": 100,
+  "text_rotation": 0,
+  "subtitle_rotation": 0,
+  "layers": [
+    {
+      "icon": "golfista",
+      "center": [
+        0.5,
+        0.51
+      ],
+      "width_pct": 36,
+      "rotation": 0
+    },
+    {
+      "icon": "estrella",
+      "center": [
+        0.24,
+        0.76
+      ],
+      "width_pct": 7,
+      "rotation": 0
+    },
+    {
+      "icon": "estrella",
+      "center": [
+        0.36,
+        0.84
+      ],
+      "width_pct": 7,
+      "rotation": 0
+    },
+    {
+      "icon": "estrella",
+      "center": [
+        0.5,
+        0.87
+      ],
+      "width_pct": 7,
+      "rotation": 0
+    },
+    {
+      "icon": "estrella",
+      "center": [
+        0.64,
+        0.84
+      ],
+      "width_pct": 7,
+      "rotation": 0
+    },
+    {
+      "icon": "estrella",
+      "center": [
+        0.76,
+        0.76
+      ],
+      "width_pct": 7,
+      "rotation": 0
+    }
+  ]
+}

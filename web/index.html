@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SignWEB · prueba técnica</title>
+  <link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+  <header>
+    <h1>SignWEB <span>prueba técnica · Etapa 0</span></h1>
+    <p id="estado" role="status">Cargando el motor…</p>
+  </header>
+
+  <main>
+    <section class="panel" aria-label="Diseño">
+      <h2>Diseño</h2>
+      <label>Ejemplo
+        <select id="ejemplo" disabled>
+          <option value="">Elegí un ejemplo…</option>
+          <option>OB8</option>
+          <option>Familiar</option>
+          <option>Monograma</option>
+          <option>Medallon-golf</option>
+          <option>Estancia-con-logo</option>
+        </select>
+      </label>
+      <label>Plantilla nueva
+        <select id="plantilla" disabled><option value="">Elegí una plantilla…</option></select>
+      </label>
+      <label class="archivo">Abrir .sfg…
+        <input id="abrir" type="file" accept=".sfg,application/json" disabled>
+      </label>
+
+      <h2>Texto y medidas</h2>
+      <label>Texto <input id="text" type="text" disabled></label>
+      <label>Subtítulo <input id="subtitle" type="text" disabled></label>
+      <label>Fuente <select id="font" disabled></select></label>
+      <div class="fila">
+        <label>Ancho (mm) <input id="width" type="text" inputmode="decimal" disabled></label>
+        <label>Alto (mm) <input id="height" type="text" inputmode="decimal" disabled></label>
+      </div>
+      <button id="generar" class="principal" disabled>Generar</button>
+
+      <h2>Exportar</h2>
+      <div class="botones">
+        <button data-formato="dxf-r12" disabled>DXF R12</button>
+        <button data-formato="dxf-r2010" disabled>DXF R2010</button>
+        <button data-formato="svg" disabled>SVG</button>
+        <button data-formato="png" disabled>PNG</button>
+        <button id="guardar" disabled>Guardar .sfg</button>
+      </div>
+    </section>
+
+    <section class="vista" aria-label="Vista previa">
+      <div id="vista"><p class="vacio">La vista previa aparece después de generar.</p></div>
+      <p id="datos"></p>
+      <ul id="avisos"></ul>
+    </section>
+
+    <section class="panel" aria-label="Mediciones">
+      <h2>Mediciones</h2>
+      <table id="mediciones"><tbody></tbody></table>
+      <p class="nota">Tiempos medidos en este navegador. La descarga cuenta solo lo que viajó por la red
+        (lo que estaba en la caché suma 0).</p>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

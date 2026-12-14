@@ -1,0 +1,15 @@
+{
+  "schema": "signforge/2",
+  "units": "mm",
+  "template": "rectangular",
+  "text": "OB8",
+  "width": 300.0,
+  "height": 120.0,
+  "thickness": 2.0,
+  "mounting_holes": true,
+  "font": "Archivo Black",
+  "cap_height_mm": null,
+  "shaping": true,
+  "bridge_mode": "auto",
+  "bridge_width_mm": null
+}
