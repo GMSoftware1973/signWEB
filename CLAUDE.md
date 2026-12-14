@@ -14,7 +14,7 @@ Railway; tendrá su propio producto en Polar, su propio webhook y su propia base
 
 ## Plan (ver el documento «SignForge en la web: análisis de factibilidad»)
 - Etapa 0 · prueba técnica (hecha, 14-dic): Pyodide + motor sin cambios + exportar los 4 formatos.
-- Etapa 1 · editor básico (plantillas, texto, fuentes, marcos, vista previa, avisos, .sfg, exportar).
+- Etapa 1 · editor básico (plantillas, texto, fuentes, marcos, vista previa, avisos, .sfg, exportar). Hecha (14-dic).
 - Etapa 2 · cuentas (Firebase, Google y correo) + cupo de 3 diseños y Pro por cuenta verificados en el servidor.
 - Etapa 3 · paridad con el escritorio (manijas, guías, puentes manuales, grupos, logos, pictogramas, historial).
 - Etapa 4 · publicación (Netlify u otro estático; GitHub Pages pide plan pago con repo privado).
@@ -37,3 +37,12 @@ Railway; tendrá su propio producto en Polar, su propio webhook y su propia base
 - `python pruebas/prueba_navegador.py` (dependencias en `pruebas/requirements.txt`; en la nube de Claude:
   venv aparte, `SIGNWEB_CHROMIUM=/opt/pw-browsers/chromium`, y `cdn.jsdelivr.net` permitido en la red del entorno).
   Tiene que terminar en «OK: 6 casos × 4 formatos coinciden».
+
+## Etapa 1 (14-dic-2026)
+- `puente.py` expone `CAMPOS` / `RANGOS` (los del escritorio, `ADJUSTMENTS`); desplazamientos en % como en la UI de
+  escritorio. Campos vacíos = automático (mayúscula, puente, agujero) con el valor calculado de sugerencia.
+- La página recalcula sola 350 ms después de la última tecla; un pedido a la vez (`aplicar` con cola).
+- Si cambian los modelos o marcos del motor: `python herramientas/miniaturas.py` y subir `web/miniaturas/`.
+- Un `.sfg` con logo o capas agregadas se abre y se conserva, pero esas capas todavía no se editan.
+- «Corregir automáticamente» es `core.autocorrect` del escritorio: da los mismos cambios (comprobado con Taller
+  mecánico a 150 × 80: sube el espaciado y los avisos siguen, igual que en escritorio).
