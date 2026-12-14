@@ -844,6 +844,7 @@ function armarGraficos() {
 async function cargar(op, valor, nombre) {
   await esperar();
   ocupado = true;
+  let bien = true;
   try {
     recordar();
     datos = await pedir(op, valor);
@@ -856,12 +857,46 @@ async function cargar(op, valor, nombre) {
       estado(`Este diseño tiene ${datos.capas_extra} gráfico(s) agregados: se conservan, pero todavía no se editan acá.`);
     }
     await generar();
+    document.dispatchEvent(new CustomEvent("diseno-cargado"));
   } catch (error) {
     estado(error.message, true);
+    bien = false;
   } finally {
     ocupado = false;
     alTerminar.splice(0).forEach((f) => f());
   }
+  return bien;
+}
+
+function miniatura(lado = 320) {
+  // Imagen chica del cartel para «Mis diseños»: la chapa clara sobre el fondo pizarra, como la vista.
+  const svg = svgLienzo();
+  if (!svg || !ultimo) return Promise.resolve("");
+  const copia = svg.cloneNode(true);
+  copia.querySelectorAll(".elementos, .manijas, .guias, .avisos").forEach((n) => n.remove());
+  copia.setAttribute("viewBox", `0 0 ${ultimo.ancho} ${ultimo.alto}`);
+  copia.querySelectorAll(".chapa, .puentes path").forEach((n) => n.setAttribute("fill", "#e7eff3"));
+  const escala = lado / Math.max(ultimo.ancho, ultimo.alto);
+  const [w, h] = [Math.max(1, Math.round(ultimo.ancho * escala)), Math.max(1, Math.round(ultimo.alto * escala))];
+  copia.setAttribute("width", w);
+  copia.setAttribute("height", h);
+  const imagen = new Image();
+  const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(copia)], { type: "image/svg+xml" }));
+  return new Promise((resolver) => {
+    imagen.onload = () => {
+      const lienzo = document.createElement("canvas");
+      lienzo.width = w + 16;
+      lienzo.height = h + 16;
+      const g = lienzo.getContext("2d");
+      g.fillStyle = "#273238";
+      g.fillRect(0, 0, lienzo.width, lienzo.height);
+      g.drawImage(imagen, 8, 8, w, h);
+      URL.revokeObjectURL(url);
+      resolver(lienzo.toDataURL("image/webp", .8));
+    };
+    imagen.onerror = () => { URL.revokeObjectURL(url); resolver(""); };
+    imagen.src = url;
+  });
 }
 
 function confirmarReemplazo() {
@@ -1354,6 +1389,10 @@ async function iniciarPagina() {
 window.signweb = {
   pedir, esperar, deshacer, rehacer, mediciones: [], tiempos: [], listo: false, generado: false,
   abrir: (texto, nombre) => cargar("abrir_sfg", texto, nombre),
+  miniatura,
+  confirmarReemplazo,
+  nombre: () => nombreDiseno,
+  nombrar: (nombre) => { nombreDiseno = nombre; },
   plantilla: (clave) => cargar("nueva_plantilla", clave, clave),
   get datos() { return datos; },
 };

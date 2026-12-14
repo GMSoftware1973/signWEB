@@ -115,3 +115,16 @@ Railway; tendrá su propio producto en Polar, su propio webhook y su propia base
   manijas de tamaño ni giro); la página manda `agujero:i:dx|dy`. «Volver a su lugar» = `agujeros: []`. Va en la clave
   `"signweb"` del .sfg como las otras.
 - Imán y guías usan el tamaño del cartel (`ultimo`), no el `viewBox` (con zoom el viewBox es solo lo que se ve).
+
+## Mis diseños en la cuenta (14-dic-2026)
+- **Todo gratis** (decisión de Max): Firestore en el plan Spark del mismo proyecto `signweb-46d46`; sin Storage, sin Blaze,
+  sin servidor. Límites Spark: 1 GiB guardado, 50 000 lecturas y 20 000 escrituras por día.
+- `web/nube.js` (botón «Mis diseños», diálogo `#dialogo-nube`); Firestore lite se importa recién al usarlo.
+- Datos: `usuarios/{uid}/disenos/{id}` = {nombre, sfg (cada logo cambiado por `@logo:<sha256>`), miniatura webp,
+  logos[], ancho, alto, creado, actualizado}; `usuarios/{uid}/logos/{sha256}` = {partes, largo} y
+  `.../partes/{n}` = {datos} de hasta 900 000 caracteres (el documento de Firestore tiene tope de 1 MB). Un logo que ya
+  está no se vuelve a subir; al borrar un diseño se borran los logos que ningún otro usa.
+- Reglas en `firestore.rules` (cada cuenta lee y escribe solo `usuarios/{su uid}/...`); se pegan en la consola.
+- Prueba: con los emuladores levantados (`firebase emulators:start --only auth,firestore --project demo-signweb`,
+  ver `firebase.json`; necesita Java) `prueba_navegador.py` abre la página con `?emulador` y prueba guardar, logo en
+  pedazos sin duplicar, abrir, reglas y borrar. Sin emuladores lo saltea y lo dice.

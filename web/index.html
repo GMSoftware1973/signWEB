@@ -17,6 +17,7 @@
         <input id="abrir" type="file" accept=".sfg,application/json" disabled>
       </label>
       <button id="btn-guardar" disabled>Guardar .sfg</button>
+      <button id="btn-nube" class="nube" disabled title="Guardar y abrir diseños en tu cuenta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.1 4.5 4.5 0 0 0 7 18z"/></svg>Mis diseños</button>
       <div class="menu" id="menu-exportar">
         <button id="btn-exportar" class="accion" disabled aria-haspopup="true" aria-expanded="false">Exportar ▾</button>
         <div class="desplegable" role="menu" hidden>
@@ -164,6 +165,28 @@
     <div class="grilla"></div>
   </dialog>
 
+  <dialog id="dialogo-nube" class="nube" aria-labelledby="titulo-nube">
+    <header>
+      <h2 id="titulo-nube">Mis diseños</h2>
+      <button class="cerrar" data-cerrar aria-label="Cerrar">✕</button>
+    </header>
+    <div class="cuerpo-nube">
+      <div id="nube-fuera">
+        <p>Ingresá con tu cuenta para guardar tus diseños y abrirlos desde cualquier computadora.</p>
+        <button id="nube-ingresar" class="principal">Ingresar</button>
+      </div>
+      <div id="nube-dentro" hidden>
+        <div class="fila-nube">
+          <label class="campo">Nombre del diseño <input id="nube-nombre" type="text" maxlength="80"></label>
+          <button id="nube-guardar-encima" class="principal" hidden>Guardar cambios</button>
+          <button id="nube-guardar" class="principal">Guardar en mi cuenta</button>
+        </div>
+        <p id="nube-aviso" role="status" hidden></p>
+        <div id="nube-lista" class="lista-nube"></div>
+      </div>
+    </div>
+  </dialog>
+
   <dialog id="dialogo-rendimiento" class="rendimiento" aria-labelledby="titulo-rendimiento">
     <header>
       <h2 id="titulo-rendimiento">Rendimiento</h2>
@@ -224,6 +247,6 @@
   </div>
 
   <script src="app.js?v=__VERSION__"></script>
-  <script type="module" src="cuentas.js?v=__VERSION__"></script>
+  <script type="module" src="nube.js?v=__VERSION__"></script>
 </body>
 </html>
