@@ -43,6 +43,14 @@ Abre la página, genera los 5 ejemplos y uno editado desde el formulario, export
 lo que da el mismo motor en Python de escritorio: DXF y SVG por geometría (desvío máximo 0,01 mm), PNG por
 píxeles. Deja los archivos y `resultado.json` en `pruebas/salida/`. Con `SIGNWEB_CHROMIUM=ruta` usa otro Chromium.
 
+## Publicar
+
+`.github/workflows/pages.yml` arma `dist/` y lo publica en GitHub Pages con cada cambio en `main` (o a mano desde
+**Actions → Publicar en GitHub Pages → Run workflow**). En **Settings → Pages**, la fuente tiene que ser
+**GitHub Actions**: con «Deploy from a branch», Pages muestra este README en vez de la página.
+
+Lo publicado en Pages es público aunque el repo sea privado: cualquiera puede bajar el motor desde el navegador.
+
 ## Traer una versión nueva del motor
 
 ```bash
