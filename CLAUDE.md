@@ -95,3 +95,15 @@ Railway; tendrá su propio producto en Polar, su propio webhook y su propia base
   a la vez (`abrirHoja`). Agrupado para que entren en 8: Modelo + Composición, Marco + Perforaciones. Sin adorno en la
   plantilla, la pestaña Adorno se apaga. Rendimiento es el ícono `#btn-rendimiento` de la barra (diálogo).
 - La prueba abre la pestaña del campo antes de escribir (`editar_como_persona`), como una persona.
+
+## Puntas redondeadas, ancho del borde y zoom (14-dic-2026)
+- **Se aparta del escritorio** (pedido de Max): `web/py/extras_web.py` agrega dos opciones que el motor no tiene, sin
+  tocar `motor/`: reemplaza `pipeline.frame_shape` (redondea solo las esquinas convexas de 88°–92°, radio limitado a la
+  mitad del lado más corto) y `pipeline._decorative_cut` (ancho del borde en mm; la separación del canto sigue igual).
+  Los valores viven en `extras_web.OPCIONES`; con 0 y automático el resultado es el del escritorio (la prueba de los
+  6 casos lo confirma). `MARCOS_CON_PUNTAS` = marcos con alguna esquina de 90° (la página muestra el campo solo ahí).
+- En el .sfg van en la clave `"signweb"` **solo si se usan**; `abrir_sfg` la saca antes de `load_project`. Un .sfg con
+  esa clave **no abre en el escritorio** (rechaza campos desconocidos).
+- Zoom: `vista` en app.js cambia el `viewBox` del SVG (rueda = al cursor, botones + / −, «Ajustar» = cartel entero,
+  teclas + − 0 con la vista elegida); arrastrar el fondo mueve la vista. Arrastre, manijas y reglas usan
+  `getScreenCTM`, así que siguen andando con zoom. `.area` es `overflow: clip` (con `hidden` el foco la desplazaba).

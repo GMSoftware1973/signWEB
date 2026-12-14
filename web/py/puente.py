@@ -18,10 +18,13 @@ import re
 import time
 
 import compat_web  # noqa: F401  (antes que el motor)
+import extras_web
+from extras_web import OPCIONES, POR_DEFECTO
 from core.autocorrect import autocorrect
 from core.dxf import export_dxf
 from core.bridges import remap_component_bridges
-from core.figuras import FRAME_FAMILIES, artwork_viewport, frame_shape, in_viewport
+from core.figuras import FRAME_FAMILIES, artwork_viewport, in_viewport
+from extras_web import frame_shape
 from core.groups import remap_groups, remap_layer_states
 from core.pictograms import GRUPOS, pictogram_placement
 from core.pipeline import generate
@@ -52,6 +55,8 @@ RANGOS = {
     "width": (10, 1600, 1), "height": (10, 1000, 1), "thickness": (.2, 20, .1), "cap_height_mm": (1, 150, .5),
     "hole_diameter_mm": (.5, 50, .5), "mounting_count": (1, 24, 1), "bridge_width_mm": (.5, 30, .25),
     "tracking_percent": (0, 100, 1),
+    # Propios de SignWEB (extras_web.py)
+    "radio_puntas": (0, 500, .5), "ancho_borde": (.5, 50, .5),
     **{f"{k}_scale_pct": (5, 200, 1) for k in COMPONENTES},
     **{f"{k}_rotation": (-180, 180, 1) for k in COMPONENTES},
     **{f"{k}_d{eje}": (-100, 100, .5) for k in COMPONENTES for eje in "xy"},
@@ -82,6 +87,7 @@ def catalogo() -> str:
                         for grupo, iconos in GRUPOS.items()],
         "rangos_capa": RANGOS_CAPA,
         "mascaras": MASCARAS,
+        "marcos_con_puntas": extras_web.MARCOS_CON_PUNTAS,
     }, ensure_ascii=False)
 
 
@@ -89,6 +95,7 @@ def _datos() -> dict:
     spec = _estado["spec"]
     plantilla = TEMPLATES[spec.template]
     datos = {clave: getattr(spec, clave) for clave in CAMPOS}
+    datos.update(OPCIONES)
     for k in COMPONENTES:
         dx, dy = getattr(spec, f"{k}_offset")
         datos[f"{k}_dx"], datos[f"{k}_dy"] = round(dx * 100, 6), round(dy * 100, 6)
@@ -245,10 +252,33 @@ def estado() -> str:
     return json.dumps(_datos(), ensure_ascii=False)
 
 
+def _opciones_web(datos):
+    """Lee las opciones propias de SignWEB (clave «signweb» del .sfg) y las valida."""
+    nuevas = dict(POR_DEFECTO)
+    if not isinstance(datos, dict):
+        datos = {}
+    for clave in nuevas:
+        valor = datos.get(clave)
+        if valor is None or valor == "" or (clave == "ancho_borde" and not valor):
+            continue
+        valor = float(valor)
+        bajo, alto, _ = RANGOS[clave]
+        if not bajo <= valor <= alto:
+            raise ValueError("El proyecto tiene opciones de SignWEB fuera de rango.")
+        nuevas[clave] = valor
+    return nuevas
+
+
 def abrir_sfg(texto: str) -> str:
     ruta = TMP / "proyecto.sfg"
-    ruta.write_text(texto, encoding="utf-8")
+    try:
+        datos = json.loads(texto.lstrip("\ufeff"))
+    except ValueError:
+        datos = None  # que lo rechace el motor, con su mensaje
+    opciones = _opciones_web(datos.pop("signweb", None) if isinstance(datos, dict) else None)
+    ruta.write_text(texto if datos is None else json.dumps(datos, ensure_ascii=False), encoding="utf-8")
     _estado["spec"] = load_project(ruta)
+    OPCIONES.update(opciones)
     _estado["result"] = None
     return estado()
 
@@ -258,6 +288,7 @@ def nueva_plantilla(clave: str) -> str:
     if plantilla is None:
         raise ValueError("El modelo no está disponible.")
     _estado["spec"] = plantilla.default
+    OPCIONES.update(POR_DEFECTO)
     _estado["result"] = None
     return estado()
 
@@ -284,6 +315,9 @@ def cambiar(cambios_json: str) -> str:
     cambios = json.loads(cambios_json)
     spec = _estado["spec"]
     valores = {clave: _valor(clave, valor) for clave, valor in cambios.items() if clave in CAMPOS}
+    propias = {clave: valor for clave, valor in cambios.items() if clave in OPCIONES}
+    if propias:
+        OPCIONES.update(_opciones_web({**OPCIONES, **propias}))
     for k in COMPONENTES:
         if f"{k}_dx" in cambios or f"{k}_dy" in cambios:
             dx, dy = getattr(spec, f"{k}_offset")
@@ -302,7 +336,11 @@ def cambiar(cambios_json: str) -> str:
 def guardar_sfg() -> bytes:
     ruta = TMP / "guardado.sfg"
     save_project(ruta, _estado["spec"])
-    return ruta.read_bytes()
+    if OPCIONES == POR_DEFECTO:
+        return ruta.read_bytes()  # igual que el escritorio: se abre también allá
+    datos = json.loads(ruta.read_text(encoding="utf-8-sig"))
+    datos["signweb"] = {clave: valor for clave, valor in OPCIONES.items() if valor != POR_DEFECTO[clave]}
+    return json.dumps(datos, ensure_ascii=False, indent=2).encode("utf-8")
 
 
 def _trazo(geometria, x0, y1) -> str:
@@ -364,6 +402,7 @@ def _respuesta(result, ms) -> dict:
         "mayuscula_real": round(result.cap_height_mm, 2) if result.cap_height_mm else None,
         "alto_texto": round(result.text_height_mm, 2) if result.text_height_mm else None,
         "ancho_puente": round(result.bridge_width_mm, 2),
+        "ancho_borde": round(min(spec.width, spec.height) * .016, 2),  # el automático del escritorio
         "diametro_agujero": round(result.hole_diameter_mm, 2) if result.hole_diameter_mm else None,
         "avisos": [{"codigo": issue.code, "texto": issue.message} for issue in result.issues],
         "bloqueo": result.export_blocker,
