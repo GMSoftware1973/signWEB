@@ -171,6 +171,17 @@ def _vista_svg(result) -> str:
         marcas.append(f'<path data-aviso="{i}" d="{_trazo(g, x0, y1)}"/>')
     if marcas:
         capas.append('<g class="avisos">' + "".join(marcas) + "</g>")
+    # Elementos que se pueden arrastrar con el mouse: su dibujo y su recuadro (para elegirlos y moverlos).
+    marcos = dict(result.layout_frames)
+    elementos = []
+    for clave, forma in result.layout_artwork:
+        if clave not in COMPONENTES or clave in result.hidden_layers or clave not in marcos:
+            continue
+        esquinas = " ".join(f"{x - x0:.3f},{y1 - y:.3f}" for x, y in marcos[clave])
+        elementos.append(f'<g data-elemento="{clave}"><path d="{_trazo(forma, x0, y1)}"/>'
+                         f'<polygon points="{esquinas}"/></g>')
+    if elementos:
+        capas.append('<g class="elementos">' + "".join(elementos) + "</g>")
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {ancho:.3f} {alto:.3f}" '
             f'preserveAspectRatio="xMidYMid meet">{"".join(capas)}</svg>')
 

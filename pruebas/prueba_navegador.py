@@ -175,6 +175,40 @@ def probar_interfaz(pagina) -> list[str]:
     revisar(pagina.get_attribute('[data-campo="cap_height_mm"]', "placeholder").startswith("Auto ("),
             "el campo automático no muestra el valor calculado")
 
+    # Arrastrar el texto con el mouse y moverlo con las flechas.
+    caja = pagina.locator('#lienzo [data-elemento="text"] polygon').bounding_box()
+    revisar(caja is not None, "el texto no se puede elegir en la vista previa")
+    if caja:
+        antes = datos()
+        x, y = caja["x"] + caja["width"] / 2, caja["y"] + caja["height"] / 2
+        pagina.mouse.move(x, y)
+        pagina.mouse.down()
+        pagina.mouse.move(x + 30, y + 10, steps=5)
+        pagina.mouse.move(x + 60, y + 20, steps=5)
+        pagina.mouse.up()
+        pagina.wait_for_timeout(100)
+        esperar()
+        despues = datos()
+        revisar(despues["text_dx"] > antes["text_dx"] and despues["text_dy"] < antes["text_dy"],
+                f"arrastrar a la derecha y abajo no movió el texto ({antes['text_dx']}, {antes['text_dy']} → "
+                f"{despues['text_dx']}, {despues['text_dy']})")
+        nueva = pagina.locator('#lienzo [data-elemento="text"] polygon').bounding_box()
+        movido = nueva["x"] + nueva["width"] / 2 - x
+        revisar(abs(movido - 60) < 3, f"el texto quedó corrido {movido:.1f} px en vez de 60 px")
+        revisar(pagina.locator('#lienzo [data-elemento="text"].elegido').count() == 1, "el texto no quedó elegido")
+        dy = despues["text_dy"]
+        pagina.keyboard.press("ArrowUp")
+        pagina.keyboard.press("ArrowUp")
+        pagina.wait_for_timeout(100)
+        esperar()
+        esperado = dy + 2 * 100 / despues["height"]
+        revisar(abs(datos()["text_dy"] - esperado) < 0.02,
+                f"dos flechas arriba no subieron 2 mm ({dy} → {datos()['text_dy']}, esperaba {esperado:.2f})")
+        pagina.click('[data-restablecer="text"]')
+        pagina.wait_for_timeout(100)
+        esperar()
+        revisar(datos()["text_dx"] == 0 and datos()["text_dy"] == 0, "«Restablecer posición» no volvió al centro")
+
     # Fuente con el selector.
     editar_como_persona(pagina, {"font": "Bebas Neue"})
     revisar(datos()["font"] == "Bebas Neue", "el selector de fuentes no cambió la fuente")

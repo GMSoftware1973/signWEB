@@ -214,6 +214,7 @@ function armarSelectorFuente(caja) {
 // ---------------------------------------------------------------- Cálculo (con cola: un pedido a la vez)
 
 let cambiosPendientes = {};
+let enCamino = {};  // cambios ya mandados al motor que todavía no volvieron
 let temporizador = null;
 let ocupado = false;
 let otraVez = false;
@@ -233,7 +234,12 @@ async function aplicar() {
     const cambios = cambiosPendientes;
     cambiosPendientes = {};
     if (Object.keys(cambios).length) {
-      datos = await pedir("cambiar", cambios);
+      enCamino = cambios;
+      try {
+        datos = await pedir("cambiar", cambios);
+      } finally {
+        enCamino = {};
+      }
       modificado = true;
       mostrarDatos();
     }
@@ -262,6 +268,7 @@ function esperar() {
 function mostrarResultado(r) {
   ultimo = r;
   $("#lienzo").innerHTML = r.svg;
+  marcarElegido();
   const partes = [`${numero.format(r.ancho)} × ${numero.format(r.alto)} mm`];
   if (r.mayuscula_real) partes.push(`mayúscula ${numero.format(r.mayuscula_real)} mm`);
   partes.push(`${r.contornos} contornos`, `${r.puentes} puentes de ${numero.format(r.ancho_puente)} mm`);
@@ -311,6 +318,74 @@ async function guardarEnNavegador() {
   } catch {
     // Sin lugar o sin permiso: no se guarda, pero el editor sigue.
   }
+}
+
+// ---------------------------------------------------------------- Mover textos y adorno con el mouse
+
+// Como en el escritorio: el desplazamiento se guarda en % del ancho y del alto del cartel (‑100 a 100).
+let elegido = null;
+let arrastre = null;
+
+function marcarElegido() {
+  for (const g of $$("#lienzo [data-elemento]")) g.classList.toggle("elegido", g.dataset.elemento === elegido);
+}
+
+function puntoSvg(evento) {
+  const svg = $("#lienzo svg");
+  const p = new DOMPoint(evento.clientX, evento.clientY).matrixTransform(svg.getScreenCTM().inverse());
+  return { x: p.x, y: p.y };
+}
+
+function mover(clave, mmX, mmY) {
+  // mmY hacia arriba (como el cartel), mmX hacia la derecha.
+  const limitar = (v) => Math.round(Math.min(100, Math.max(-100, v)) * 100) / 100;
+  // Si todavía hay un movimiento sin calcular (flechas seguidas), se suma a ese.
+  const actual = (k) => cambiosPendientes[k] ?? enCamino[k] ?? datos[k];
+  programar({
+    [`${clave}_dx`]: limitar(actual(`${clave}_dx`) + (mmX / datos.width) * 100),
+    [`${clave}_dy`]: limitar(actual(`${clave}_dy`) + (mmY / datos.height) * 100),
+  }, 0);
+}
+
+function armarArrastre() {
+  const lienzo = $("#lienzo");
+  lienzo.addEventListener("pointerdown", (e) => {
+    const g = e.target.closest("[data-elemento]");
+    elegido = g ? g.dataset.elemento : null;
+    marcarElegido();
+    if (!g || e.button !== 0) return;
+    e.preventDefault();
+    lienzo.focus();
+    lienzo.setPointerCapture(e.pointerId);
+    arrastre = { clave: elegido, g, inicio: puntoSvg(e), dx: 0, dy: 0 };
+    g.classList.add("arrastrando");
+  });
+  lienzo.addEventListener("pointermove", (e) => {
+    if (!arrastre) return;
+    const p = puntoSvg(e);
+    let dx = p.x - arrastre.inicio.x;
+    let dy = p.y - arrastre.inicio.y;
+    if (e.shiftKey) {  // Con Mayúsculas, solo horizontal o solo vertical.
+      if (Math.abs(dx) > Math.abs(dy)) dy = 0; else dx = 0;
+    }
+    Object.assign(arrastre, { dx, dy });
+    arrastre.g.setAttribute("transform", `translate(${dx} ${dy})`);
+  });
+  const soltar = () => {
+    if (!arrastre) return;
+    const { clave, dx, dy } = arrastre;
+    arrastre = null;
+    if (Math.hypot(dx, dy) > 0.2) mover(clave, dx, -dy);
+  };
+  lienzo.addEventListener("pointerup", soltar);
+  lienzo.addEventListener("pointercancel", soltar);
+  lienzo.addEventListener("keydown", (e) => {
+    const flechas = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
+    if (!elegido || !flechas[e.key] || !$(`#lienzo [data-elemento="${elegido}"]`)) return;
+    e.preventDefault();
+    const paso = e.shiftKey ? 10 : 1;
+    mover(elegido, flechas[e.key][0] * paso, flechas[e.key][1] * paso);
+  });
 }
 
 // ---------------------------------------------------------------- Abrir, nuevo, guardar, exportar
@@ -479,6 +554,7 @@ worker.onmessage = async ({ data }) => {
 
 async function iniciarPagina() {
   armarCamposNumericos();
+  armarArrastre();
   $$("[data-fuente]").forEach(armarSelectorFuente);
   for (const entrada of $$("[data-campo]")) {
     if (entrada.type === "checkbox" || entrada.tagName === "SELECT") {

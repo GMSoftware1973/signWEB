@@ -46,3 +46,8 @@ Railway; tendrá su propio producto en Polar, su propio webhook y su propia base
 - Un `.sfg` con logo o capas agregadas se abre y se conserva, pero esas capas todavía no se editan.
 - «Corregir automáticamente» es `core.autocorrect` del escritorio: da los mismos cambios (comprobado con Taller
   mecánico a 150 × 80: sube el espaciado y los avisos siguen, igual que en escritorio).
+
+## Mover con el mouse (14-dic-2026)
+- La vista previa trae `<g class="elementos">` con el dibujo y el recuadro (`layout_frames`) de texto, subtítulo y
+  adorno. Arrastrar = desplazamiento en % del ancho / alto del cartel, igual que el escritorio (`_move_layout`);
+  Mayúsculas = un solo eje; flechas = 1 mm (con Mayúsculas 10 mm) sobre el elegido.
