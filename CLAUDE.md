@@ -56,4 +56,8 @@ Railway; tendrá su propio producto en Polar, su propio webhook y su propia base
 ## Mover con el mouse (14-dic-2026)
 - La vista previa trae `<g class="elementos">` con el dibujo y el recuadro (`layout_frames`) de texto, subtítulo y
   adorno. Arrastrar = desplazamiento en % del ancho / alto del cartel, igual que el escritorio (`_move_layout`);
-  Mayúsculas = un solo eje; flechas = 1 mm (con Mayúsculas 10 mm) sobre el elegido.
+  Mayúsculas = un solo eje y sin imán; flechas = 1 mm (con Mayúsculas 10 mm) sobre el elegido.
+- Imán como `align_layout` del escritorio (8 px, centro del cartel y bordes / centros de los otros). Manijas: esquinas
+  = escala desde el centro (5–400 %), punto de arriba = giro (Mayúsculas: de a 15°), mismas fórmulas que
+  `app/ui/preview.py` / `handles.py`.
+- Deshacer / rehacer: pila de `.sfg` enteros (100 pasos). Ctrl + Z dentro de un campo es el del navegador.
