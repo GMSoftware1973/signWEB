@@ -61,3 +61,12 @@ Railway; tendrá su propio producto en Polar, su propio webhook y su propia base
   = escala desde el centro (5–400 %), punto de arriba = giro (Mayúsculas: de a 15°), mismas fórmulas que
   `app/ui/preview.py` / `handles.py`.
 - Deshacer / rehacer: pila de `.sfg` enteros (100 pasos). Ctrl + Z dentro de un campo es el del navegador.
+
+## Pictogramas y logos (14-dic-2026)
+- `puente.py`: `agregar_pictograma`, `agregar_logo` (PNG o JPG → PNG en el proyecto, como `load_logo`), `borrar_capa`
+  (con `remap_groups` / `remap_layer_states` / `remap_component_bridges`, como `_delete_component`), ubicación libre
+  = `_guess_graphic_placement` del escritorio. Todo va a `layers` (el `logo` viejo se pasa ahí al editar).
+- La página ve cada gráfico como campos `capa:i:x|y|ancho|giro|mascara|umbral|suavizado|area_minima|color|
+  reemplaza_adorno|texto|fuente` (centro en % del cartel, y hacia arriba). Se arrastran como los textos.
+- Agregar un logo carga OpenCV antes (10,7 MB, una vez) para ubicarlo en un lugar libre.
+- Miniaturas de los 113 pictogramas en `web/miniaturas/pictogramas/` (`herramientas/miniaturas.py`).

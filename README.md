@@ -7,8 +7,9 @@ sin instalar nada. Es un producto aparte de SignForge de escritorio, con sus pro
 WebAssembly). La página tiene los 49 modelos y los 23 marcos con miniaturas, texto principal y secundario con las
 fuentes del escritorio, medidas, escala / giro / desplazamiento de cada elemento, calado o relieve, agujeros,
 puentes, vista previa que se recalcula sola, avisos con «Corregir automáticamente», abrir / guardar `.sfg`
-(el último diseño queda guardado en el navegador) y exportar DXF R12, DXF R2010, SVG y PNG. Todavía no tiene
-login ni Pro, ni editar a mano (manijas, puentes manuales, logos, pictogramas): eso es la Etapa 3.
+(el último diseño queda guardado en el navegador) y exportar DXF R12, DXF R2010, SVG y PNG. Además se mueve,
+agranda y gira con el mouse (con imán), se deshace / rehace, y se agregan pictogramas (113) y logos PNG / JPG.
+Todavía no tiene login ni Pro, ni puentes manuales ni grupos.
 
 ## Cómo está armado
 

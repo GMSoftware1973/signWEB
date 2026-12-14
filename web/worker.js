@@ -67,6 +67,12 @@ const OPERACIONES = {
   nueva_plantilla: (clave) => JSON.parse(puente.nueva_plantilla(clave)),
   cambiar: (cambios) => JSON.parse(puente.cambiar(JSON.stringify(cambios))),
   estado: () => JSON.parse(puente.estado()),
+  agregar_pictograma: (clave) => JSON.parse(puente.agregar_pictograma(clave)),
+  async agregar_logo(nombre, bytes) {
+    await cargarPaquete("opencv-python");  // para ubicarlo en un lugar libre hay que vectorizarlo
+    return JSON.parse(puente.agregar_logo(nombre, bytes));
+  },
+  borrar_capa: (indice) => JSON.parse(puente.borrar_capa(indice)),
   corregir: (permitir) => JSON.parse(puente.corregir(Boolean(permitir))),
   async generar() {
     let salida = JSON.parse(puente.generar());

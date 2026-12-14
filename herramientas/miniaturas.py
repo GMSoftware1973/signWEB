@@ -15,6 +15,7 @@ DESTINO = RAIZ / "web" / "miniaturas"
 sys.path.insert(0, str(RAIZ / "motor"))
 
 from core.figuras import FRAMES, frame_shape  # noqa: E402
+from core.pictograms import PICTOGRAMS, pictogram_shape  # noqa: E402
 from core.pipeline import generate  # noqa: E402
 from core.templates import TEMPLATES  # noqa: E402
 
@@ -38,6 +39,7 @@ def main():
     for carpeta, piezas in (
         ("modelos", {clave: generate(t.default).material for clave, t in TEMPLATES.items()}),
         ("marcos", {clave: frame_shape(clave, 300, 200) for clave in FRAMES.values()}),
+        ("pictogramas", {clave: pictogram_shape(clave) for clave in PICTOGRAMS}),
     ):
         destino = DESTINO / carpeta
         destino.mkdir(parents=True, exist_ok=True)

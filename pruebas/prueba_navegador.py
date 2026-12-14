@@ -407,6 +407,114 @@ def comparar(nombre: str, web: dict, escritorio: dict) -> tuple[list[str], dict]
     return problemas, detalle
 
 
+def probar_graficos(pagina) -> list[str]:
+    """Pictogramas y logos: agregar, mover, agrandar, cambiar, borrar y comparar el DXF con escritorio."""
+    problemas = []
+
+    def revisar(condicion, texto):
+        if not condicion:
+            problemas.append("Gráficos: " + texto)
+
+    datos = lambda: pagina.evaluate("window.signweb.datos")
+    esperar = lambda: pagina.evaluate("window.signweb.esperar()")
+    pagina.evaluate("window.signweb.plantilla('rectangular')")
+    esperar()
+
+    # Pictograma desde la galería.
+    pagina.click("#btn-pictograma")
+    pagina.click("#dialogo-galeria .categorias button:nth-child(2)")
+    item = pagina.locator("#dialogo-galeria .grilla button").first
+    nombre = item.inner_text()
+    item.click()
+    pagina.wait_for_timeout(100)
+    esperar()
+    capas = datos()["capas"]
+    revisar(len(capas) == 1 and capas[0]["nombre"] == nombre, f"no se agregó el pictograma {nombre!r} ({capas})")
+    revisar(pagina.locator('#lienzo [data-elemento="logo"]').count() == 1, "el pictograma no aparece en la vista previa")
+    revisar(pagina.locator("#lista-capas li").count() == 1, "el pictograma no aparece en la lista")
+    revisar(pagina.is_visible("#capa-elegida"), "el pictograma agregado no quedó elegido")
+
+    # Moverlo con el mouse y agrandarlo desde el panel.
+    x0 = datos()["capa:0:x"]
+    caja = pagina.locator('#lienzo [data-elemento="logo"] polygon').bounding_box()
+    cx, cy = caja["x"] + caja["width"] / 2, caja["y"] + caja["height"] / 2
+    pagina.mouse.move(cx, cy)
+    pagina.mouse.down()
+    pagina.mouse.move(cx - 25, cy, steps=4)
+    pagina.mouse.move(cx - 50, cy, steps=4)
+    pagina.keyboard.down("Shift")
+    pagina.mouse.move(cx - 50, cy + 2, steps=1)
+    pagina.mouse.up()
+    pagina.keyboard.up("Shift")
+    pagina.wait_for_timeout(100)
+    esperar()
+    revisar(datos()["capa:0:x"] < x0, f"arrastrar a la izquierda no movió el pictograma ({x0} → {datos()['capa:0:x']})")
+    editar_como_persona(pagina, {"capa:0:ancho": 12.5, "capa:0:giro": 30})
+    revisar(datos()["capa:0:ancho"] == 12.5 and datos()["capa:0:giro"] == 30, "el panel no cambió ancho y giro")
+
+    # Logo PNG: un círculo negro con un agujero.
+    from io import BytesIO
+    from PIL import Image, ImageDraw
+
+    imagen = Image.new("RGB", (400, 300), "white")
+    dibujo = ImageDraw.Draw(imagen)
+    dibujo.ellipse((60, 20, 340, 280), fill="black")
+    dibujo.rectangle((170, 110, 230, 190), fill="white")
+    contenido = BytesIO()
+    imagen.save(contenido, "PNG")
+    pagina.set_input_files("#logo", files=[{"name": "circulo.png", "mimeType": "image/png",
+                                             "buffer": contenido.getvalue()}])
+    pagina.wait_for_function("window.signweb.datos.capas.length === 2", timeout=120_000)
+    esperar()
+    capas = datos()["capas"]
+    revisar(capas[1]["tipo"] == "logo" and capas[1]["nombre"] == "circulo", f"no se agregó el logo ({capas})")
+    revisar(pagina.locator('#lienzo [data-elemento="graphic:1"]').count() == 1, "el logo no aparece en la vista previa")
+    pagina.select_option('[data-campo="capa:1:mascara"]', "dark")
+    pagina.wait_for_timeout(100)
+    esperar()
+    revisar(datos()["capa:1:mascara"] == "dark", "no cambió «Qué se corta» del logo")
+    # Cada gráfico a un costado, chico, para que el cartel se pueda exportar.
+    # (el panel muestra los campos del gráfico elegido en la lista)
+    editar_como_persona(pagina, {"capa:1:x": 85.0, "capa:1:y": 50.0, "capa:1:ancho": 12.0})
+    pagina.click("#lista-capas li >> nth=0")
+    editar_como_persona(pagina, {"capa:0:x": 15.0, "capa:0:y": 50.0, "capa:0:giro": 0})
+    ultimo = pagina.evaluate("({ ...window.signweb.ultimo, svg: undefined })")
+    revisar(not ultimo["bloqueo"], f"el cartel con los gráficos quedó bloqueado: {ultimo['bloqueo']}")
+
+    # El DXF con los dos gráficos tiene que dar lo mismo que en escritorio.
+    import puente
+
+    pagina.screenshot(path=str(SALIDA / "graficos.png"))
+    if ultimo["bloqueo"]:
+        return problemas
+    sfg = pagina.evaluate("""async () => new TextDecoder().decode((await window.signweb.pedir("guardar_sfg")).bytes)""")
+    web = exportar_en_navegador(pagina)
+    puente.abrir_sfg(sfg)
+    escritorio = json.loads(puente.generar())
+    ultimo = pagina.evaluate("({ ...window.signweb.ultimo, svg: undefined })")
+    escritorio["archivos"] = {formato: bytes(puente.exportar(formato)) for formato in FORMATOS}
+    falla, _ = comparar("Gráficos", {**ultimo, "archivos": web}, escritorio)
+    problemas += falla
+
+    # Borrar con el botón del panel y con la tecla Suprimir.
+    pagina.click("#lista-capas li >> nth=1")
+    pagina.click("#capa-elegida .acciones-capa button")
+    pagina.wait_for_timeout(100)
+    esperar()
+    revisar(len(datos()["capas"]) == 1, "«Borrar» no sacó el logo")
+    pagina.click('#lista-capas li')
+    pagina.focus("#lienzo")
+    pagina.keyboard.press("Delete")
+    pagina.wait_for_timeout(100)
+    esperar()
+    revisar(not datos()["capas"], "Suprimir no borró el pictograma")
+    pagina.click("#btn-deshacer")
+    pagina.wait_for_timeout(100)
+    esperar()
+    revisar(len(datos()["capas"]) == 1, "Deshacer no volvió el pictograma borrado")
+    return problemas
+
+
 def main() -> int:
     from armar import armar
 
@@ -443,6 +551,7 @@ def main() -> int:
                 resultado["problemas"] += problemas
             resultado["mediciones_pagina"] = pagina.evaluate("window.signweb.mediciones")
             resultado["problemas"] += probar_interfaz(pagina)
+            resultado["problemas"] += probar_graficos(pagina)
             pagina.screenshot(path=str(SALIDA / "pagina.png"), full_page=True)
 
             # Segunda visita: Pyodide y las ruedas ya están en la caché del navegador.

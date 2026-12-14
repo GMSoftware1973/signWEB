@@ -73,6 +73,18 @@
         <button class="secundario" data-restablecer="ornament">Restablecer posición</button>
       </details>
 
+      <details id="seccion-graficos" open>
+        <summary>Pictogramas y logos</summary>
+        <div class="agregar-grafico">
+          <button id="btn-pictograma" class="secundario" disabled>＋ Pictograma…</button>
+          <label class="boton secundario archivo apagado" id="btn-logo">＋ Logo PNG / JPG…
+            <input id="logo" type="file" accept="image/png,image/jpeg" disabled>
+          </label>
+        </div>
+        <ul id="lista-capas"></ul>
+        <div id="capa-elegida" hidden></div>
+      </details>
+
       <details>
         <summary>Tipografía general</summary>
         <div class="campos" data-campos="cap_height_mm=Mayúscula base (mm)|tracking_percent=Espaciado extra (%)"></div>

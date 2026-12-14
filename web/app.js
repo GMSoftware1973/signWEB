@@ -66,7 +66,14 @@ function armarCamposNumericos() {
   for (const grupo of $$("[data-campos]")) {
     for (const item of grupo.dataset.campos.split("|")) {
       const [clave, rotulo] = item.split("=");
-      const [minimo, maximo, paso] = catalogo.rangos[clave];
+      grupo.append(crearNumero(clave, rotulo, catalogo.rangos[clave]));
+    }
+  }
+}
+
+function crearNumero(clave, rotulo, [minimo, maximo, paso]) {
+  {
+    {
       const caja = document.createElement("label");
       caja.className = "numero";
       caja.innerHTML = `<span></span><span class="control"><input type="text" inputmode="decimal" autocomplete="off">` +
@@ -89,8 +96,17 @@ function armarCamposNumericos() {
       };
       menos.addEventListener("click", () => sumar(-1));
       mas.addEventListener("click", () => sumar(1));
-      grupo.append(caja);
+      return caja;
     }
+  }
+}
+
+function escuchar(entrada) {
+  if (entrada.type === "checkbox" || entrada.tagName === "SELECT" || entrada.type === "color") {
+    entrada.addEventListener("change", () => campoCambiado(entrada, 0));
+  } else {
+    entrada.addEventListener("input", () => campoCambiado(entrada));
+    entrada.addEventListener("keydown", (e) => { if (e.key === "Enter") campoCambiado(entrada, 0); });
   }
 }
 
@@ -147,6 +163,7 @@ function mostrarDatos() {
   $("#nombre-marco").textContent = datos.frame ? nombreMarco : `${nombreMarco} (de la plantilla)`;
   $("#img-marco").src = `miniaturas/marcos/${marco}.svg`;
   $("#seccion-adorno").hidden = !datos.tiene_adorno;
+  mostrarCapas();
   for (const entrada of $$('[data-campo="mounting_count"], [data-campo="hole_diameter_mm"]')) {
     entrada.disabled = !datos.mounting_holes;
   }
@@ -432,7 +449,10 @@ function dibujarManijas() {
 }
 
 function marcarElegido() {
-  if (elegido && !grupoDe(elegido)) elegido = null;
+  if (elegido && !grupoDe(elegido) && !(esCapa(elegido) && datos?.capas.some((c) => c.clave === elegido))) {
+    elegido = null;
+  }
+  if (datos) mostrarCapas();
   for (const g of $$("#lienzo [data-elemento]")) g.classList.toggle("elegido", g.dataset.elemento === elegido);
   dibujarManijas();
 }
@@ -448,6 +468,17 @@ const redondear = (v) => Math.round(v * 100) / 100;
 
 function mover(clave, mmX, mmY) {
   // mmY hacia arriba (como el cartel), mmX hacia la derecha.
+  if (esCapa(clave)) {
+    // Los gráficos guardan su centro en % del cartel (0 a 100; los textos copiados, ‑100 a 200).
+    const i = indiceCapa(clave);
+    const [bajo, alto] = datos.capas[i].tipo === "texto" ? [-100, 200] : [0, 100];
+    const limitarCentro = (v) => redondear(Math.min(alto, Math.max(bajo, v)));
+    programar({
+      [`capa:${i}:x`]: limitarCentro(valorActual(`capa:${i}:x`) + (mmX / datos.width) * 100),
+      [`capa:${i}:y`]: limitarCentro(valorActual(`capa:${i}:y`) + (mmY / datos.height) * 100),
+    }, 0);
+    return;
+  }
   const limitar = (v) => redondear(Math.min(100, Math.max(-100, v)));
   programar({
     [`${clave}_dx`]: limitar(valorActual(`${clave}_dx`) + (mmX / datos.width) * 100),
@@ -455,14 +486,23 @@ function mover(clave, mmX, mmY) {
   }, 0);
 }
 
+function camposTamanoGiro(clave) {
+  // [campo del tamaño, campo del giro, límites del tamaño]
+  if (esCapa(clave)) {
+    const i = indiceCapa(clave);
+    return [`capa:${i}:ancho`, `capa:${i}:giro`, datos.capas[i].ancho_limites];
+  }
+  return [`${clave}_scale_pct`, `${clave}_rotation`, ESCALA];
+}
+
 function transformar(clave, factor, angulo) {
   const cambios = {};
+  const [tamano, giro, [bajo, alto]] = camposTamanoGiro(clave);
   if (Math.abs(factor - 1) >= 1e-4) {
-    const escala = valorActual(`${clave}_scale_pct`) * factor;
-    cambios[`${clave}_scale_pct`] = redondear(Math.min(ESCALA[1], Math.max(ESCALA[0], escala)));
+    cambios[tamano] = redondear(Math.min(alto, Math.max(bajo, valorActual(tamano) * factor)));
   }
   if (Math.abs(angulo) >= 0.01) {
-    cambios[`${clave}_rotation`] = redondear(girarAngulo(valorActual(`${clave}_rotation`) + angulo));
+    cambios[giro] = redondear(girarAngulo(valorActual(giro) + angulo));
   }
   if (Object.keys(cambios).length) programar(cambios, 0);
 }
@@ -547,9 +587,10 @@ function armarArrastre() {
     const a = arrastre;
     const { x: cx, y: cy } = a.centro;
     if (a.accion === "escalar") {
-      const actual = valorActual(`${a.clave}_scale_pct`);
+      const [tamano, , [bajo, alto]] = camposTamanoGiro(a.clave);
+      const actual = valorActual(tamano);
       const factor = distancia(a.centro, p) / Math.max(distancia(a.centro, a.inicio), 1e-6);
-      a.factor = Math.min(ESCALA[1] / actual, Math.max(ESCALA[0] / actual, factor));
+      a.factor = Math.min(alto / actual, Math.max(bajo / actual, factor));
     } else if (a.accion === "girar") {
       const azimut = (q) => Math.atan2(cy - q.y, q.x - cx);
       if (distancia(a.centro, p) * pxPorMm() >= 4) {
@@ -594,6 +635,187 @@ function armarArrastre() {
     e.preventDefault();
     const paso = e.shiftKey ? 10 : 1;
     mover(elegido, flechas[e.key][0] * paso, flechas[e.key][1] * paso);
+  });
+}
+
+// ---------------------------------------------------------------- Pictogramas y logos
+
+const esCapa = (clave) => clave === "logo" || String(clave).startsWith("graphic:");
+const indiceCapa = (clave) => (clave === "logo" ? 0 : Number(clave.split(":")[1]));
+let panelCapa = "";  // qué gráfico muestra el panel (para no rearmarlo en cada cálculo)
+
+async function operar(op, ...args) {
+  // Agregar o borrar gráficos: un paso de deshacer y recalcular.
+  await esperar();
+  ocupado = true;
+  let bien = true;
+  try {
+    recordar();
+    datos = await pedir(op, ...args);
+    modificado = true;
+  } catch (error) {
+    estado(error.message, true);
+    bien = false;
+  }
+  try {
+    mostrarDatos();
+    await generar();
+  } catch (error) {
+    estado(error.message, true);
+  } finally {
+    ocupado = false;
+    alTerminar.splice(0).forEach((f) => f());
+  }
+  return bien;
+}
+
+async function agregarGrafico(op, ...args) {
+  const antes = datos.capas.length;
+  if (await operar(op, ...args) && datos.capas.length > antes) {
+    elegido = datos.capas.at(-1).clave;
+    marcarElegido();
+  }
+}
+
+function mostrarCapas() {
+  const lista = $("#lista-capas");
+  lista.replaceChildren();
+  for (const capa of datos.capas) {
+    const li = document.createElement("li");
+    li.setAttribute("aria-selected", String(capa.clave === elegido));
+    li.dataset.capa = capa.clave;
+    const imagen = document.createElement(capa.icono ? "img" : "b");
+    if (capa.icono) imagen.src = `miniaturas/pictogramas/${capa.icono}.svg`;
+    else imagen.textContent = capa.tipo === "logo" ? "🖼" : "T";
+    const nombre = document.createElement("span");
+    nombre.textContent = capa.nombre;
+    const tipo = document.createElement("small");
+    tipo.textContent = { logo: "logo", pictograma: "pictograma", texto: "texto" }[capa.tipo];
+    li.append(imagen, nombre, tipo);
+    li.addEventListener("click", () => { elegido = capa.clave; marcarElegido(); });
+    lista.append(li);
+  }
+  const capa = esCapa(elegido ?? "") ? datos.capas.find((c) => c.clave === elegido) : null;
+  const firma = capa ? `${capa.clave}|${capa.tipo}|${capa.nombre}|${datos.capas.length}` : "";
+  const panel = $("#capa-elegida");
+  panel.hidden = !capa;
+  if (firma !== panelCapa) {
+    panelCapa = firma;
+    panel.replaceChildren();
+    if (capa) armarPanelCapa(panel, capa, indiceCapa(capa.clave));
+  }
+  if (capa) {
+    for (const entrada of $$("[data-campo]", panel)) {
+      const clave = entrada.dataset.campo;
+      if (!(clave in datos) || document.activeElement === entrada) continue;
+      if (entrada.type === "checkbox") entrada.checked = Boolean(datos[clave]);
+      else if ("numero" in entrada.dataset) entrada.value = mostrarNumero(datos[clave]);
+      else entrada.value = datos[clave] ?? "";
+    }
+    const color = $('[data-fila="color"]', panel);
+    if (color) color.hidden = datos[`capa:${indiceCapa(capa.clave)}:mascara`] !== "color";
+  }
+}
+
+function armarPanelCapa(panel, capa, i) {
+  const rangos = catalogo.rangos_capa;
+  const titulo = document.createElement("p");
+  titulo.className = "titulo-capa";
+  titulo.textContent = capa.nombre;
+  const numeros = document.createElement("div");
+  numeros.className = "campos";
+  const centro = capa.tipo === "texto" ? [-100, 200, 0.5] : rangos.x;
+  numeros.append(
+    crearNumero(`capa:${i}:x`, "Centro X (%)", centro),
+    crearNumero(`capa:${i}:y`, "Centro Y (%)", centro),
+    crearNumero(`capa:${i}:ancho`, "Ancho (% del cartel)", [...capa.ancho_limites, 0.5]),
+    crearNumero(`capa:${i}:giro`, "Giro (°)", rangos.giro),
+  );
+  panel.append(titulo, numeros);
+  const agregarCampo = (rotulo, entrada, fila) => {
+    const caja = document.createElement("label");
+    caja.className = entrada.type === "checkbox" ? "casilla" : "campo";
+    if (fila) caja.dataset.fila = fila;
+    if (entrada.type === "checkbox") caja.append(entrada, " " + rotulo);
+    else caja.append(rotulo + " ", entrada);
+    panel.append(caja);
+  };
+  if (capa.tipo === "logo") {
+    const mascara = document.createElement("select");
+    for (const [valor, texto] of Object.entries(catalogo.mascaras)) mascara.add(new Option(texto, valor));
+    mascara.dataset.campo = `capa:${i}:mascara`;
+    agregarCampo("Qué se corta", mascara);
+    const color = document.createElement("input");
+    color.type = "color";
+    color.dataset.campo = `capa:${i}:color`;
+    agregarCampo("Color a cortar", color, "color");
+    const ajustes = document.createElement("div");
+    ajustes.className = "campos";
+    ajustes.append(
+      crearNumero(`capa:${i}:umbral`, "Ajuste del corte", rangos.umbral),
+      crearNumero(`capa:${i}:suavizado`, "Suavizado", rangos.suavizado),
+      crearNumero(`capa:${i}:area_minima`, "Quitar manchas (mm²)", rangos.area_minima),
+    );
+    panel.append(ajustes);
+    const reemplaza = document.createElement("input");
+    reemplaza.type = "checkbox";
+    reemplaza.dataset.campo = `capa:${i}:reemplaza_adorno`;
+    agregarCampo("Reemplaza el adorno de la plantilla", reemplaza);
+  } else if (capa.tipo === "texto") {
+    const texto = document.createElement("input");
+    texto.type = "text";
+    texto.maxLength = 200;
+    texto.dataset.campo = `capa:${i}:texto`;
+    agregarCampo("Texto", texto);
+    const fuente = document.createElement("select");
+    for (const f of catalogo.fuentes) fuente.add(new Option(f.nombre, f.nombre));
+    fuente.dataset.campo = `capa:${i}:fuente`;
+    agregarCampo("Fuente", fuente);
+  }
+  const acciones = document.createElement("div");
+  acciones.className = "acciones-capa";
+  const borrar = document.createElement("button");
+  borrar.className = "secundario";
+  borrar.textContent = "Borrar";
+  borrar.addEventListener("click", async () => {
+    elegido = null;
+    await operar("borrar_capa", i);
+    estado(`Borré «${capa.nombre}».`);
+  });
+  acciones.append(borrar);
+  panel.append(acciones);
+  $$("[data-campo]", panel).forEach(escuchar);
+}
+
+function galeriaPictogramas() {
+  const categorias = catalogo.pictogramas.map((g) => ({
+    nombre: g.grupo,
+    items: g.iconos.map((p) => ({ clave: p.clave, nombre: p.nombre, imagen: `miniaturas/pictogramas/${p.clave}.svg` })),
+  }));
+  abrirGaleria("Agregar un pictograma", categorias, null, (clave) => agregarGrafico("agregar_pictograma", clave));
+}
+
+function armarGraficos() {
+  $("#btn-pictograma").addEventListener("click", galeriaPictogramas);
+  $("#logo").addEventListener("change", async (e) => {
+    const archivo = e.target.files[0];
+    e.target.value = "";
+    if (!archivo) return;
+    if (archivo.size > 30_000_000) {
+      estado("La imagen pesa más de 30 MB. Reducila antes de cargarla.", true);
+      return;
+    }
+    estado("Cargando el logo…");
+    const bytes = new Uint8Array(await archivo.arrayBuffer());
+    await agregarGrafico("agregar_logo", archivo.name, bytes);
+  });
+  $("#lienzo").addEventListener("keydown", (e) => {
+    if ((e.key === "Delete" || e.key === "Backspace") && elegido && esCapa(elegido)) {
+      e.preventDefault();
+      const i = indiceCapa(elegido);
+      elegido = null;
+      operar("borrar_capa", i);
+    }
   });
 }
 
@@ -778,14 +1000,8 @@ async function iniciarPagina() {
   armarCamposNumericos();
   armarArrastre();
   $$("[data-fuente]").forEach(armarSelectorFuente);
-  for (const entrada of $$("[data-campo]")) {
-    if (entrada.type === "checkbox" || entrada.tagName === "SELECT") {
-      entrada.addEventListener("change", () => campoCambiado(entrada, 0));
-    } else {
-      entrada.addEventListener("input", () => campoCambiado(entrada));
-      entrada.addEventListener("keydown", (e) => { if (e.key === "Enter") campoCambiado(entrada, 0); });
-    }
-  }
+  $$("[data-campo]").forEach(escuchar);
+  armarGraficos();
   for (const b of $$("[data-restablecer]")) {
     const k = b.dataset.restablecer;
     b.addEventListener("click", () => programar({ [`${k}_dx`]: 0, [`${k}_dy`]: 0 }, 0));
@@ -852,6 +1068,8 @@ async function iniciarPagina() {
   $$(".acciones button, .acciones input, .eleccion").forEach((el) => { el.disabled = false; });
   mostrarHistorial();
   $("#btn-abrir").classList.remove("apagado");
+  $("#btn-pictograma").disabled = $("#logo").disabled = false;
+  $("#btn-logo").classList.remove("apagado");
 
   // Al volver a la página se recupera el último diseño (queda guardado en este navegador).
   const guardado = JSON.parse(localStorage.getItem(GUARDADO) || "null");
