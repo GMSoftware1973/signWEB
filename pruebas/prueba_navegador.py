@@ -182,6 +182,29 @@ def probar_interfaz(pagina) -> list[str]:
     pagina.wait_for_timeout(450)
     esperar()
 
+    # Perforaciones de fijación: cada una se elige y se arrastra sola; «Volver a su lugar» las devuelve.
+    caja = pagina.locator('[data-elemento="agujero:1"] polygon').bounding_box()
+    revisar(caja is not None, "las perforaciones no se pueden elegir en la vista")
+    if caja:
+        cx, cy = caja["x"] + caja["width"] / 2, caja["y"] + caja["height"] / 2
+        pagina.mouse.move(cx, cy)
+        pagina.mouse.down()
+        pagina.mouse.move(cx - 60, cy + 30, steps=8)
+        pagina.mouse.up()
+        pagina.wait_for_timeout(100)
+        esperar()
+        corridos = datos()["agujeros"]
+        revisar(len(corridos) == 2 and corridos[0] == [0, 0] and corridos[1][0] < -5 and corridos[1][1] < -5,
+                f"arrastrar la perforación 2 no la movió sola: {corridos}")
+        pagina.keyboard.press("ArrowRight")
+        esperar()
+        revisar(abs(datos()["agujeros"][1][0] - corridos[1][0] - 1) < .01, "la flecha no movió la perforación 1 mm")
+        revisar(not ultimo().get("bloqueo"), "mover la perforación bloqueó la exportación")
+        pagina.click('[data-pestana="marco"]')
+        pagina.click("#btn-agujeros-lugar")
+        esperar()
+        revisar(datos()["agujeros"] == [], "«Volver a su lugar» no devolvió las perforaciones")
+
     # Para llenar los campos de todas las hojas, se abren todas a la vez.
     pagina.evaluate("document.querySelectorAll('#panel details').forEach((d) => { d.open = true; })")
 

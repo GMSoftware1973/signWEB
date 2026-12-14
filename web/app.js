@@ -169,6 +169,7 @@ function mostrarDatos() {
   for (const entrada of $$('[data-campo="mounting_count"], [data-campo="hole_diameter_mm"]')) {
     entrada.disabled = !datos.mounting_holes;
   }
+  $("#btn-agujeros-lugar").disabled = !datos.mounting_holes || !datos.agujeros.length;
   // Propios de SignWEB: el radio solo en marcos con esquinas de 90°; el ancho del borde, con el borde puesto (calado).
   const marcoActual = datos.frame || datos.marco_plantilla;
   $('[data-campo="radio_puntas"]').closest(".numero").hidden = !catalogo.marcos_con_puntas.includes(marcoActual);
@@ -432,7 +433,7 @@ function dibujarManijas() {
   $("#lienzo .manijas")?.remove();
   const c = elegido && esquinas(elegido);
   const svg = svgLienzo();
-  if (!c || !svg) return;
+  if (!c || !svg || esAgujero(elegido)) return;  // una perforación solo se mueve: sin tamaño ni giro
   const r = 5 / pxPorMm();
   const capa = document.createElementNS(SVG, "g");
   capa.setAttribute("class", "manijas");
@@ -473,8 +474,20 @@ function puntoSvg(evento) {
 const valorActual = (k) => cambiosPendientes[k] ?? enCamino[k] ?? datos[k];
 const redondear = (v) => Math.round(v * 100) / 100;
 
+const esAgujero = (clave) => String(clave).startsWith("agujero:");
+
 function mover(clave, mmX, mmY) {
   // mmY hacia arriba (como el cartel), mmX hacia la derecha.
+  if (esAgujero(clave)) {
+    // Las perforaciones se corren en mm desde donde las pone el motor (opción propia de SignWEB).
+    const i = clave.split(":")[1];
+    const mm = (v) => Math.round(v * 100) / 100;
+    programar({
+      [`agujero:${i}:dx`]: mm((valorActual(`agujero:${i}:dx`) ?? 0) + mmX),
+      [`agujero:${i}:dy`]: mm((valorActual(`agujero:${i}:dy`) ?? 0) + mmY),
+    }, 0);
+    return;
+  }
   if (esCapa(clave)) {
     // Los gráficos guardan su centro en % del cartel (0 a 100; los textos copiados, ‑100 a 200).
     const i = indiceCapa(clave);
@@ -530,13 +543,12 @@ function imantar(clave, dx, dy) {
   const todas = cajas();
   const propia = todas[clave];
   delete todas[clave];
-  const vista = svgLienzo().viewBox.baseVal;
   const tolerancia = IMAN_PX / pxPorMm();
   const anclas = (a, b) => [a, (a + b) / 2, b];
   const guias = [];
   const resultado = [dx, dy].map((delta, eje) => {
     const mias = anclas(propia[eje], propia[eje + 2]);
-    const destinos = [[1, (eje ? vista.height : vista.width) / 2, "centro"]];
+    const destinos = [[1, (eje ? ultimo.alto : ultimo.ancho) / 2, "centro"]];  // centro del cartel, con o sin zoom
     for (const otra of Object.values(todas)) {
       anclas(otra[eje], otra[eje + 2]).forEach((valor, i) => destinos.push([i, valor, "elemento"]));
     }
@@ -557,12 +569,13 @@ function imantar(clave, dx, dy) {
 function dibujarGuias(guias) {
   $("#lienzo .guias")?.remove();
   if (!guias.length) return;
-  const vista = svgLienzo().viewBox.baseVal;
+  const caja = svgLienzo().viewBox.baseVal;  // lo que se ve (con zoom puede ser una parte del cartel)
   const capa = document.createElementNS(SVG, "g");
   capa.setAttribute("class", "guias");
   for (const { eje, valor } of guias) {
     const linea = document.createElementNS(SVG, "line");
-    const [x1, y1, x2, y2] = eje === 0 ? [valor, 0, valor, vista.height] : [0, valor, vista.width, valor];
+    const [x1, y1, x2, y2] = eje === 0 ? [valor, caja.y, valor, caja.y + caja.height]
+      : [caja.x, valor, caja.x + caja.width, valor];
     Object.entries({ x1, y1, x2, y2 }).forEach(([k, v]) => linea.setAttribute(k, v));
     capa.append(linea);
   }
@@ -1258,6 +1271,7 @@ async function iniciarPagina() {
     const k = b.dataset.restablecer;
     b.addEventListener("click", () => programar({ [`${k}_dx`]: 0, [`${k}_dy`]: 0 }, 0));
   }
+  $("#btn-agujeros-lugar").addEventListener("click", () => programar({ agujeros: [] }, 0));
   $("#btn-modelo").addEventListener("click", galeriaModelos);
   $("#btn-marco").addEventListener("click", galeriaMarcos);
   $("#dialogo-galeria [data-cerrar]").addEventListener("click", () => $("#dialogo-galeria").close());
