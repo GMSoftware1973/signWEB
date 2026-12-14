@@ -163,6 +163,7 @@ function mostrarDatos() {
   $("#nombre-marco").textContent = datos.frame ? nombreMarco : `${nombreMarco} (de la plantilla)`;
   $("#img-marco").src = `miniaturas/marcos/${marco}.svg`;
   $("#seccion-adorno").hidden = !datos.tiene_adorno;
+  actualizarPestanas();
   mostrarCapas();
   for (const entrada of $$('[data-campo="mounting_count"], [data-campo="hole_diameter_mm"]')) {
     entrada.disabled = !datos.mounting_holes;
@@ -287,6 +288,7 @@ function mostrarResultado(r) {
   ultimo = r;
   $("#lienzo").innerHTML = r.svg;
   marcarElegido();
+  dibujarReglas();
   const partes = [`${numero.format(r.ancho)} × ${numero.format(r.alto)} mm`];
   if (r.mayuscula_real) partes.push(`mayúscula ${numero.format(r.mayuscula_real)} mm`);
   partes.push(`${r.contornos} contornos`, `${r.puentes} puentes de ${numero.format(r.ancho_puente)} mm`);
@@ -955,6 +957,102 @@ function galeriaMarcos() {
   });
   abrirGaleria("Marco exterior", categorias, datos.frame ?? "", (clave) => programar({ frame: clave || null }, 0));
 }
+
+// ---------------------------------------------------------------- Pestañas de la columna izquierda
+
+// Cada ícono de abajo abre su hoja (un <details>) y cierra las demás.
+function abrirHoja(clave) {
+  for (const hoja of $$("#hojas details")) hoja.open = hoja.dataset.hoja === clave;
+  for (const b of $$("#pestanas [data-pestana]")) b.setAttribute("aria-selected", String(b.dataset.pestana === clave));
+  $("#hojas").scrollTop = 0;
+}
+
+function actualizarPestanas() {
+  // La plantilla sin adorno apaga su pestaña; si estaba abierta, se vuelve a Texto.
+  for (const b of $$("#pestanas [data-pestana]")) {
+    const hoja = $(`#hojas details[data-hoja="${b.dataset.pestana}"]`);
+    b.disabled = hoja.hidden;
+    if (hoja.hidden && b.getAttribute("aria-selected") === "true") abrirHoja("texto");
+  }
+}
+
+for (const b of $$("#pestanas [data-pestana]")) b.addEventListener("click", () => abrirHoja(b.dataset.pestana));
+for (const s of $$("#hojas summary")) s.addEventListener("click", (e) => e.preventDefault());
+abrirHoja("texto");
+
+$("#btn-rendimiento").addEventListener("click", () => $("#dialogo-rendimiento").showModal());
+$("#dialogo-rendimiento [data-cerrar]").addEventListener("click", () => $("#dialogo-rendimiento").close());
+
+// ---------------------------------------------------------------- Reglas en mm
+
+// Como en el escritorio: 0 en el borde izquierdo y en el borde de abajo del cartel; la vertical crece hacia arriba.
+const PASOS_REGLA = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000];
+
+function dibujarRegla(regla, horizontal, origen, escala) {
+  // origen = píxel (dentro de la regla) donde cae el 0; escala = px por mm (negativa si crece al revés).
+  const dpr = window.devicePixelRatio || 1;
+  const ancho = regla.clientWidth, alto = regla.clientHeight;
+  if (!ancho || !alto) return;
+  regla.width = Math.round(ancho * dpr);
+  regla.height = Math.round(alto * dpr);
+  const g = regla.getContext("2d");
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, ancho, alto);
+  if (!escala) return;
+  const largo = horizontal ? ancho : alto;
+  const grosor = horizontal ? alto : ancho;
+  const paso = PASOS_REGLA.find((v) => v * Math.abs(escala) >= 55) ?? PASOS_REGLA.at(-1);
+  const menor = paso / 5;
+  const a = -origen / escala, b = (largo - origen) / escala;
+  const desde = Math.floor(Math.min(a, b) / menor) * menor;
+  const hasta = Math.max(a, b);
+  g.font = "11px system-ui, 'Segoe UI', sans-serif";
+  g.fillStyle = "#b9c6cf";
+  g.strokeStyle = "#6b7c87";
+  g.lineWidth = 1;
+  g.beginPath();
+  for (let i = 0; desde + i * menor <= hasta + 1e-9; i++) {
+    const mm = Math.round((desde + i * menor) * 1000) / 1000;
+    const pos = Math.round(origen + mm * escala) + .5;
+    const mayor = Math.abs(mm / paso - Math.round(mm / paso)) < 1e-6;
+    const marca = grosor * (mayor ? .55 : .25);
+    if (horizontal) { g.moveTo(pos, alto); g.lineTo(pos, alto - marca); }
+    else { g.moveTo(ancho, pos); g.lineTo(ancho - marca, pos); }
+    if (mayor) {
+      const texto = String(Math.round(mm));
+      const w = g.measureText(texto).width;
+      if (horizontal && pos + 3 + w <= ancho) g.fillText(texto, pos + 3, 11);
+      else if (!horizontal && pos - 3 - w >= 0) {
+        g.save(); g.translate(12, pos - 3); g.rotate(-Math.PI / 2); g.fillText(texto, 0, 0); g.restore();
+      }
+    }
+  }
+  g.stroke();
+  return paso;
+}
+
+function dibujarReglas() {
+  const svg = svgLienzo();
+  const rx = $("#regla-x"), ry = $("#regla-y");
+  if (!svg || !ultimo) {
+    dibujarRegla(rx, true, 0, 0);
+    dibujarRegla(ry, false, 0, 0);
+    return;
+  }
+  const m = svg.getScreenCTM();
+  const cx = rx.getBoundingClientRect(), cy = ry.getBoundingClientRect();
+  const x0 = m.e - cx.left, y0 = m.f + ultimo.alto * m.d - cy.top;
+  const paso = dibujarRegla(rx, true, x0, m.a);
+  dibujarRegla(ry, false, y0, -m.d);
+  // La grilla del fondo sigue a la regla: líneas fuertes en cada número y finas a la mitad.
+  const mayor = paso * m.a, menor = mayor / 2;
+  const lienzo = $("#lienzo");
+  lienzo.style.backgroundSize = `${mayor}px ${mayor}px, ${mayor}px ${mayor}px, ${menor}px ${menor}px, ${menor}px ${menor}px`;
+  const pos = `${x0 % mayor}px ${y0 % mayor}px`;
+  lienzo.style.backgroundPosition = [pos, pos, pos, pos].join(", ");
+  window.signweb.reglas = { x0, y0, escala: m.a, paso };
+}
+new ResizeObserver(() => dibujarReglas()).observe($("#lienzo"));
 
 // ---------------------------------------------------------------- Pantalla de carga
 

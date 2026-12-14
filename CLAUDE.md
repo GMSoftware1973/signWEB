@@ -86,3 +86,12 @@ Railway; tendrá su propio producto en Polar, su propio webhook y su propia base
 - Pantalla de carga (`#carga`): barra con % que sigue los pasos del worker (`PASOS_CARGA` en app.js: tramos y segundos
   medidos; dentro de un paso avanza sola y frena antes del final). Se cierra justo antes de `signweb.listo = true`;
   si falla el arranque muestra el error y «Recargar la página».
+
+## Reglas y pestañas (14-dic-2026)
+- La vista previa va dentro de `.area` con dos reglas en mm (`#regla-x`, `#regla-y`, canvas): 0 en el borde izquierdo y en
+  el de abajo del cartel, como el escritorio. `dibujarReglas()` usa `getScreenCTM` del SVG; la grilla del fondo de
+  `#lienzo` se alinea con la regla (fuerte en cada número, fina a la mitad). Se redibuja al generar y al cambiar de tamaño.
+- Columna izquierda = 8 hojas (`#hojas details[data-hoja]`) y 8 íconos cuadrados abajo en 4 × 2 (`#pestanas`); una hoja
+  a la vez (`abrirHoja`). Agrupado para que entren en 8: Modelo + Composición, Marco + Perforaciones. Sin adorno en la
+  plantilla, la pestaña Adorno se apaga. Rendimiento es el ícono `#btn-rendimiento` de la barra (diálogo).
+- La prueba abre la pestaña del campo antes de escribir (`editar_como_persona`), como una persona.

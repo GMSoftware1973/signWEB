@@ -73,6 +73,12 @@ def editar_como_persona(pagina, cambios: dict) -> None:
     """Escribe en el formulario como lo haría una persona (coma decimal; la fuente con su selector) y
     espera que la página recalcule sola."""
     for campo, valor in cambios.items():
+        # Primero la pestaña de la columna izquierda donde está el campo.
+        pagina.evaluate("""(campo) => {
+            const el = document.querySelector(`[data-campo="${campo}"], [data-fuente="${campo}"]`);
+            const hoja = el && el.closest('#hojas details');
+            if (hoja && !hoja.open) document.querySelector(`[data-pestana="${hoja.dataset.hoja}"]`).click();
+        }""", campo)
         if campo in ("font", "subtitle_font"):
             pagina.click(f'[data-fuente="{campo}"] > button')
             pagina.click(f'[data-fuente="{campo}"] li:text-is("{valor}")')
@@ -123,6 +129,29 @@ def probar_interfaz(pagina) -> list[str]:
     ultimo = lambda: pagina.evaluate("({ ...window.signweb.ultimo, svg: undefined })")
     esperar = lambda: pagina.evaluate("window.signweb.esperar()")
     pagina.on("dialog", lambda d: d.accept())
+
+    # Pestañas de la columna izquierda: 8 íconos cuadrados en 4 × 2, una hoja abierta a la vez.
+    cajas = pagina.evaluate("""[...document.querySelectorAll('#pestanas [data-pestana]')]
+        .map((b) => { const r = b.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; })""")
+    revisar(len(cajas) == 8, f"hay {len(cajas)} pestañas en lugar de 8")
+    revisar(len({round(c[1]) for c in cajas}) == 2 and len({round(c[0]) for c in cajas}) == 4, "las pestañas no forman 4 × 2")
+    revisar(all(abs(c[2] - c[3]) <= 1 for c in cajas), "las pestañas no son cuadradas")
+    for clave in ("marco", "corte", "texto"):
+        pagina.click(f'[data-pestana="{clave}"]')
+        abiertas = pagina.evaluate("[...document.querySelectorAll('#hojas details')].filter((d) => d.open)"
+                                   ".map((d) => d.dataset.hoja)")
+        revisar(abiertas == [clave], f"la pestaña {clave} abrió {abiertas}")
+    revisar(pagina.is_visible("#btn-rendimiento") and not pagina.is_visible("#mediciones"),
+            "Rendimiento no quedó como ícono en la barra")
+    pagina.click("#btn-rendimiento")
+    revisar(pagina.is_visible("#mediciones"), "el ícono de Rendimiento no abre las mediciones")
+    pagina.click("#dialogo-rendimiento [data-cerrar]")
+
+    # Reglas en mm alrededor de la vista previa.
+    reglas = pagina.evaluate("window.signweb.reglas")
+    revisar(bool(reglas) and reglas["paso"] > 0, "no se dibujaron las reglas")
+
+    # Para llenar los campos de todas las hojas, se abren todas a la vez.
     pagina.evaluate("document.querySelectorAll('#panel details').forEach((d) => { d.open = true; })")
 
     # Modelo desde la galería (categoría distinta de «Todos»).
@@ -420,7 +449,8 @@ def probar_graficos(pagina) -> list[str]:
     pagina.evaluate("window.signweb.plantilla('rectangular')")
     esperar()
 
-    # Pictograma desde la galería.
+    # Pictograma desde la galería (en la pestaña Gráficos).
+    pagina.click('[data-pestana="graficos"]')
     pagina.click("#btn-pictograma")
     pagina.click("#dialogo-galeria .categorias button:nth-child(2)")
     item = pagina.locator("#dialogo-galeria .grilla button").first
