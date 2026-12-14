@@ -956,6 +956,65 @@ function galeriaMarcos() {
   abrirGaleria("Marco exterior", categorias, datos.frame ?? "", (clave) => programar({ frame: clave || null }, 0));
 }
 
+// ---------------------------------------------------------------- Pantalla de carga
+
+// Tramos de la barra por paso del worker: [desde %, hasta %, segundos que suele tardar, texto].
+// Los segundos son los medidos en Chromium (Etapa 0); dentro de un paso la barra avanza sola y frena
+// antes del final del tramo, y salta al final cuando el paso termina.
+const PASOS_CARGA = {
+  "Python (Pyodide)": [0, 38, 2.5, "Descargando Python"],
+  "Librerías (numpy, shapely, Pillow, fontTools)": [38, 55, 1, "Cargando las librerías de geometría"],
+  "ezdxf y uharfbuzz": [55, 66, 0.9, "Cargando DXF y tipografías"],
+  "Motor de SignForge": [66, 90, 2.7, "Cargando el motor de SignForge"],
+  "Primer diseño": [90, 100, 0.8, "Dibujando el primer cartel"],
+};
+const carga = { pct: 0, paso: null, t0: 0, reloj: 0 };
+
+function mostrarAvance(pct) {
+  carga.pct = Math.max(carga.pct, Math.min(100, pct));
+  const redondo = Math.floor(carga.pct);
+  $("#carga-barra").style.width = carga.pct + "%";
+  $("#carga-pct").textContent = redondo + " %";
+  $(".carga-pista").setAttribute("aria-valuenow", redondo);
+}
+
+function pasoDeCarga(nombre) {
+  const paso = PASOS_CARGA[nombre];
+  if (!paso || $("#carga").hidden) return;
+  carga.paso = paso;
+  carga.t0 = performance.now();
+  $("#carga-paso").textContent = paso[3] + "…";
+  mostrarAvance(paso[0]);
+  if (!carga.reloj) {
+    carga.reloj = setInterval(() => {
+      const [desde, hasta, segundos] = carga.paso;
+      const t = (performance.now() - carga.t0) / 1000;
+      mostrarAvance(desde + (hasta - desde) * 0.92 * (1 - Math.exp(-t / segundos)));
+    }, 100);
+  }
+}
+
+function finDePaso(nombre) {
+  const paso = PASOS_CARGA[nombre];
+  if (paso) mostrarAvance(paso[1]);
+}
+
+function cerrarCarga() {
+  clearInterval(carga.reloj);
+  mostrarAvance(100);
+  $("#carga").classList.add("saliendo");
+  setTimeout(() => { $("#carga").hidden = true; }, 250);
+}
+
+function cargaFallida(mensaje) {
+  clearInterval(carga.reloj);
+  $("#carga").classList.add("fallo");
+  $("#carga-paso").textContent = "No se pudo cargar el motor.";
+  $("#carga-nota").textContent = mensaje;
+  $("#carga-recargar").hidden = false;
+}
+$("#carga-recargar").addEventListener("click", () => location.reload());
+
 // ---------------------------------------------------------------- Mensajes del worker
 
 worker.onmessage = async ({ data }) => {
@@ -966,8 +1025,10 @@ worker.onmessage = async ({ data }) => {
     else resolver(data.resultado);
   } else if (data.tipo === "progreso") {
     estado(`Cargando: ${data.paso}…`);
+    pasoDeCarga(data.paso);
   } else if (data.tipo === "medicion") {
     medir(data.paso, segundos(data.ms));
+    finDePaso(data.paso);
   } else if (data.tipo === "descarga_extra") {
     medir(`Descarga extra: ${data.paso}`, megas(data.bytes));
   } else if (data.tipo === "listo") {
@@ -981,6 +1042,7 @@ worker.onmessage = async ({ data }) => {
       fallaInicio("La página se actualizó y el navegador mezcló archivos viejos. Recargá con Ctrl + F5.");
       return;
     }
+    pasoDeCarga("Primer diseño");
     iniciarPagina().catch((error) => fallaInicio(error.message));
   } else if (data.tipo === "error_inicio") {
     fallaInicio(data.mensaje);
@@ -994,6 +1056,7 @@ function fallaInicio(mensaje) {
   aviso.textContent = `No se pudo cargar el motor (${mensaje}). Probá recargar la página con Ctrl + F5.`;
   $("#lienzo").replaceChildren(aviso);
   window.signweb.errorInicio = mensaje;
+  cargaFallida(mensaje);
 }
 
 async function iniciarPagina() {
@@ -1080,6 +1143,7 @@ async function iniciarPagina() {
   if (!window.signweb.generado) await cargar("nueva_plantilla", "rectangular", "cartel");
   deshacerPila.length = 0;  // lo de antes de entrar a la página no se deshace
   mostrarHistorial();
+  cerrarCarga();
   window.signweb.listo = true;
 }
 
