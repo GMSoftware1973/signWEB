@@ -404,6 +404,7 @@ const SVG = "http://www.w3.org/2000/svg";
 const IMAN_PX = 8;
 const ESCALA = [5, 400];
 let elegido = null;
+let elegidos = [];  // con Mayúsculas o Ctrl + clic se eligen varios (para agrupar)
 let arrastre = null;
 
 const svgLienzo = () => $("#lienzo svg");
@@ -433,7 +434,7 @@ function dibujarManijas() {
   $("#lienzo .manijas")?.remove();
   const c = elegido && esquinas(elegido);
   const svg = svgLienzo();
-  if (!c || !svg || esAgujero(elegido)) return;  // una perforación solo se mueve: sin tamaño ni giro
+  if (!c || !svg || esAgujero(elegido) || elegidos.length > 1) return;  // perforación: solo se mueve
   const r = 5 / pxPorMm();
   const capa = document.createElementNS(SVG, "g");
   capa.setAttribute("class", "manijas");
@@ -460,9 +461,21 @@ function marcarElegido() {
   if (elegido && !grupoDe(elegido) && !(esCapa(elegido) && datos?.capas.some((c) => c.clave === elegido))) {
     elegido = null;
   }
+  elegidos = elegidos.filter((k) => grupoDe(k));
+  if (elegido && !elegidos.includes(elegido)) elegidos = [elegido];
   if (datos) mostrarCapas();
-  for (const g of $$("#lienzo [data-elemento]")) g.classList.toggle("elegido", g.dataset.elemento === elegido);
+  for (const g of $$("#lienzo [data-elemento]")) {
+    g.classList.toggle("elegido", g.dataset.elemento === elegido || elegidos.includes(g.dataset.elemento));
+  }
   dibujarManijas();
+  dibujarPuentesMano();
+  actualizarHerramientas();
+}
+
+function alternarEleccion(clave) {
+  elegidos = elegidos.includes(clave) ? elegidos.filter((k) => k !== clave) : [...elegidos, clave];
+  elegido = elegidos.length === 1 ? elegidos[0] : null;
+  marcarElegido();
 }
 
 function puntoSvg(evento) {
@@ -478,6 +491,10 @@ const esAgujero = (clave) => String(clave).startsWith("agujero:");
 
 function mover(clave, mmX, mmY) {
   // mmY hacia arriba (como el cartel), mmX hacia la derecha.
+  if (esGrupo(clave)) {
+    operar("mover_grupo", indiceGrupo(clave), redondear(mmX), redondear(mmY), 1, 0);
+    return;
+  }
   if (esAgujero(clave)) {
     // Las perforaciones se corren en mm desde donde las pone el motor (opción propia de SignWEB).
     const i = clave.split(":")[1];
@@ -516,6 +533,12 @@ function camposTamanoGiro(clave) {
 }
 
 function transformar(clave, factor, angulo) {
+  if (esGrupo(clave)) {  // el grupo entero, desde el centro de su recuadro (transform_group del escritorio)
+    if (Math.abs(factor - 1) >= 1e-4 || Math.abs(angulo) >= 0.01) {
+      operar("mover_grupo", indiceGrupo(clave), 0, 0, factor, redondear(angulo));
+    }
+    return;
+  }
   const cambios = {};
   const [tamano, giro, [bajo, alto]] = camposTamanoGiro(clave);
   if (Math.abs(factor - 1) >= 1e-4) {
@@ -585,11 +608,16 @@ function dibujarGuias(guias) {
 function armarArrastre() {
   const lienzo = $("#lienzo");
   lienzo.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0 || !svgLienzo()) return;
+    if (e.button !== 0 || !svgLienzo() || modoPuentes) return;
     const manija = e.target.closest("[data-manija]");
     const g = manija ? grupoDe(elegido) : e.target.closest("[data-elemento]");
+    if (!manija && g && (e.shiftKey || e.ctrlKey || e.metaKey) && !esAgujero(g.dataset.elemento)) {
+      alternarEleccion(g.dataset.elemento);  // elegir varios (para agrupar), sin mover
+      return;
+    }
     if (!manija) {
       elegido = g ? g.dataset.elemento : null;
+      elegidos = elegido ? [elegido] : [];
       marcarElegido();
     }
     if (!g) return;
@@ -607,10 +635,14 @@ function armarArrastre() {
     const a = arrastre;
     const { x: cx, y: cy } = a.centro;
     if (a.accion === "escalar") {
-      const [tamano, , [bajo, alto]] = camposTamanoGiro(a.clave);
-      const actual = valorActual(tamano);
       const factor = distancia(a.centro, p) / Math.max(distancia(a.centro, a.inicio), 1e-6);
-      a.factor = Math.min(alto / actual, Math.max(bajo / actual, factor));
+      if (esGrupo(a.clave)) {
+        a.factor = Math.min(20, Math.max(.05, factor));  // el motor lo limita a lo que aguanta cada miembro
+      } else {
+        const [tamano, , [bajo, alto]] = camposTamanoGiro(a.clave);
+        const actual = valorActual(tamano);
+        a.factor = Math.min(alto / actual, Math.max(bajo / actual, factor));
+      }
     } else if (a.accion === "girar") {
       const azimut = (q) => Math.atan2(cy - q.y, q.x - cx);
       if (distancia(a.centro, p) * pxPorMm() >= 4) {
@@ -655,6 +687,198 @@ function armarArrastre() {
     e.preventDefault();
     const paso = e.shiftKey ? 10 : 1;
     mover(elegido, flechas[e.key][0] * paso, flechas[e.key][1] * paso);
+  });
+}
+
+// ---------------------------------------------------------------- Grupos
+
+const esGrupo = (clave) => String(clave).startsWith("grupo:");
+const indiceGrupo = (clave) => Number(String(clave).split(":")[1]);
+
+function agrupables() {
+  // Los elegidos, con los miembros de los grupos elegidos (como el escritorio: un grupo dentro de otro no existe).
+  return [...new Set(elegidos.flatMap((k) => (esGrupo(k) ? datos.grupos[indiceGrupo(k)] ?? [] : esAgujero(k) ? [] : [k])))];
+}
+
+async function agrupar() {
+  const claves = agrupables();
+  if (claves.length < 2 || modoPuentes) return;
+  if (await operar("agrupar", claves)) {
+    elegido = `grupo:${datos.grupos.length - 1}`;
+    elegidos = [elegido];
+    marcarElegido();
+    estado("Agrupados: se mueven, agrandan y giran juntos.");
+  }
+}
+
+async function desagrupar() {
+  if (!esGrupo(elegido) || modoPuentes) return;
+  const miembros = datos.grupos[indiceGrupo(elegido)] ?? [];
+  if (await operar("desagrupar", indiceGrupo(elegido))) {
+    elegido = null;
+    elegidos = miembros;
+    marcarElegido();
+    estado("Grupo separado.");
+  }
+}
+
+function actualizarHerramientas() {
+  if (!$("#btn-agrupar")) return;
+  const grupo = esGrupo(elegido) && elegidos.length === 1;
+  $("#btn-agrupar").hidden = grupo;
+  $("#btn-agrupar").disabled = modoPuentes || !datos || agrupables().length < 2;
+  $("#btn-desagrupar").hidden = !grupo;
+  $("#btn-desagrupar").disabled = modoPuentes;
+  $("#btn-puentes").setAttribute("aria-pressed", String(modoPuentes));
+  $("#btn-borrar-puente").hidden = !modoPuentes || puenteElegido === null;
+  $("#lienzo").classList.toggle("modo-puentes", modoPuentes);
+}
+
+// ---------------------------------------------------------------- Puentes a mano
+
+// Como el escritorio (`manual_bridges`): se arrastra de chapa a chapa cruzando el calado. Los extremos se guardan
+// como fracción del ancho y alto del diseño. Cada puente tiene tres manijas: los dos extremos y el medio (mueve
+// el puente entero). Con Mayúsculas queda horizontal o vertical.
+let modoPuentes = false;
+let puenteElegido = null;
+let trazo = null;
+
+const limitar01 = (v) => Math.round(Math.min(1, Math.max(0, v)) * 1e6) / 1e6;
+const aVista = ([fx, fy]) => ({ x: fx * ultimo.diseno[0] - ultimo.origen[0], y: ultimo.origen[1] - fy * ultimo.diseno[1] });
+const aDiseno = (p) => [limitar01((p.x + ultimo.origen[0]) / ultimo.diseno[0]),
+                        limitar01((ultimo.origen[1] - p.y) / ultimo.diseno[1])];
+const puentesActuales = () => valorActual("puentes_manuales") ?? [];
+
+function dibujarPuentesMano() {
+  $("#lienzo .puentes-mano")?.remove();
+  const svg = svgLienzo();
+  if (!modoPuentes || !svg || !ultimo?.diseno) return;
+  const capa = document.createElementNS(SVG, "g");
+  capa.setAttribute("class", "puentes-mano");
+  const r = 5 / pxPorMm();
+  const dibujar = ([a, b], i) => {
+    const [p, q] = [aVista(a), aVista(b)];
+    const g = document.createElementNS(SVG, "g");
+    if (i === puenteElegido || i === "nuevo") g.setAttribute("class", "elegido");
+    const linea = document.createElementNS(SVG, "line");
+    Object.entries({ x1: p.x, y1: p.y, x2: q.x, y2: q.y }).forEach(([k, v]) => linea.setAttribute(k, v));
+    g.append(linea);
+    [p, q, medio(p, q)].forEach((punto, extremo) => {
+      const c = document.createElementNS(SVG, "circle");
+      Object.entries({ cx: punto.x, cy: punto.y, r }).forEach(([k, v]) => c.setAttribute(k, v));
+      if (i !== "nuevo") Object.assign(c.dataset, { puente: i, extremo });
+      g.append(c);
+    });
+    capa.append(g);
+  };
+  puentesActuales().forEach((par, i) => dibujar(trazo?.indice === i ? trazo.par : par, i));
+  if (trazo && trazo.indice === null) dibujar(trazo.par, "nuevo");
+  svg.append(capa);
+}
+
+function modoDePuentes(activo) {
+  modoPuentes = activo;
+  puenteElegido = trazo = null;
+  if (activo) {
+    elegido = null;
+    elegidos = [];
+    estado("Puentes a mano: arrastrá de chapa a chapa cruzando el calado. Supr borra el elegido; Esc termina.");
+  } else {
+    estado("Listo.");
+  }
+  marcarElegido();
+}
+
+function borrarPuente() {
+  if (puenteElegido === null) return;
+  const lista = puentesActuales().filter((_, i) => i !== puenteElegido);
+  puenteElegido = null;
+  programar({ puentes_manuales: lista }, 0);
+  dibujarPuentesMano();
+  actualizarHerramientas();
+}
+
+function armarPuentes() {
+  const lienzo = $("#lienzo");
+  $("#btn-puentes").addEventListener("click", () => modoDePuentes(!modoPuentes));
+  $("#btn-borrar-puente").addEventListener("click", borrarPuente);
+  $("#btn-agrupar").addEventListener("click", agrupar);
+  $("#btn-desagrupar").addEventListener("click", desagrupar);
+  lienzo.addEventListener("pointerdown", (e) => {
+    if (!modoPuentes || e.button !== 0 || !svgLienzo() || !ultimo?.diseno) return;
+    e.preventDefault();
+    lienzo.focus({ preventScroll: true });
+    lienzo.setPointerCapture(e.pointerId);
+    const p = puntoSvg(e);
+    const manija = e.target.closest("[data-puente]");
+    if (manija) {
+      const i = Number(manija.dataset.puente);
+      const original = puentesActuales()[i];
+      puenteElegido = i;
+      trazo = { indice: i, extremo: Number(manija.dataset.extremo), inicio: p, original, par: original, id: e.pointerId };
+    } else {
+      puenteElegido = null;
+      trazo = { indice: null, inicio: p, par: [aDiseno(p), aDiseno(p)], id: e.pointerId };
+    }
+    dibujarPuentesMano();
+    actualizarHerramientas();
+  });
+  lienzo.addEventListener("pointermove", (e) => {
+    if (!trazo || e.pointerId !== trazo.id) return;
+    const q = puntoSvg(e);
+    const recto = (fijo, movil) => {
+      // Con Mayúsculas: horizontal o vertical respecto del otro extremo.
+      if (!e.shiftKey) return movil;
+      const a = aVista(fijo), b = aVista(movil);
+      return Math.abs(b.x - a.x) > Math.abs(b.y - a.y) ? [movil[0], fijo[1]] : [fijo[0], movil[1]];
+    };
+    if (trazo.indice === null) {
+      const inicio = aDiseno(trazo.inicio);
+      trazo.par = [inicio, recto(inicio, aDiseno(q))];
+    } else if (trazo.extremo < 2) {
+      const otro = trazo.original[1 - trazo.extremo];
+      const nuevo = recto(otro, aDiseno(q));
+      trazo.par = trazo.extremo === 0 ? [nuevo, otro] : [otro, nuevo];
+    } else {
+      const [a, b] = trazo.original;
+      const desde = aDiseno(trazo.inicio), hasta = aDiseno(q);
+      const corrimiento = [0, 1].map((eje) => Math.max(-Math.min(a[eje], b[eje]),
+        Math.min(1 - Math.max(a[eje], b[eje]), hasta[eje] - desde[eje])));
+      trazo.par = [a, b].map((punto) => punto.map((v, eje) => limitar01(v + corrimiento[eje])));
+    }
+    dibujarPuentesMano();
+  });
+  const soltar = (e) => {
+    if (!trazo || e.pointerId !== trazo.id) return;
+    const { indice, par } = trazo;
+    trazo = null;
+    const largoPx = distancia(aVista(par[0]), aVista(par[1])) * pxPorMm();
+    const cambio = indice === null ? largoPx >= 4 : JSON.stringify(par) !== JSON.stringify(puentesActuales()[indice]);
+    if (cambio && largoPx >= 4) {
+      const lista = puentesActuales().map((x) => x);
+      if (indice === null) {
+        puenteElegido = lista.length;
+        lista.push(par);
+      } else {
+        lista[indice] = par;
+      }
+      programar({ puentes_manuales: lista }, 0);
+    }
+    dibujarPuentesMano();
+    actualizarHerramientas();
+  };
+  lienzo.addEventListener("pointerup", soltar);
+  lienzo.addEventListener("pointercancel", soltar);
+  lienzo.addEventListener("keydown", (e) => {
+    if (!modoPuentes) return;
+    if (e.key === "Escape") { e.preventDefault(); modoDePuentes(false); }
+    else if ((e.key === "Delete" || e.key === "Backspace") && puenteElegido !== null) { e.preventDefault(); borrarPuente(); }
+  });
+  document.addEventListener("keydown", (e) => {
+    // Ctrl + G agrupa; Ctrl + Mayúsculas + G separa (como en los programas de dibujo).
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.key.toLowerCase() !== "g" || e.target.closest("input, textarea, select")) return;
+    e.preventDefault();
+    if (e.shiftKey) desagrupar(); else agrupar();
   });
 }
 
@@ -1166,7 +1390,7 @@ function armarZoom() {
   // Arrastrar el fondo (fuera de los textos y gráficos) mueve la vista. También con el botón del medio.
   let paneo = null;
   lienzo.addEventListener("pointerdown", (e) => {
-    if (!svgLienzo() || e.target.closest("[data-elemento], [data-manija]") && e.button !== 1) return;
+    if (!svgLienzo() || (modoPuentes || e.target.closest("[data-elemento], [data-manija]")) && e.button !== 1) return;
     if (e.button !== 0 && e.button !== 1) return;
     e.preventDefault();
     paneo = { x: e.clientX, y: e.clientY, cx: vista.cx ?? ultimo.ancho / 2, cy: vista.cy ?? ultimo.alto / 2,
@@ -1298,6 +1522,7 @@ function fallaInicio(mensaje) {
 async function iniciarPagina() {
   armarCamposNumericos();
   armarArrastre();
+  armarPuentes();
   armarZoom();
   $$("[data-fuente]").forEach(armarSelectorFuente);
   $$("[data-campo]").forEach(escuchar);

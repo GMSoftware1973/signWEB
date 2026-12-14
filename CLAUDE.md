@@ -128,3 +128,13 @@ Railway; tendrá su propio producto en Polar, su propio webhook y su propia base
 - Prueba: con los emuladores levantados (`firebase emulators:start --only auth,firestore --project demo-signweb`,
   ver `firebase.json`; necesita Java) `prueba_navegador.py` abre la página con `?emulador` y prueba guardar, logo en
   pedazos sin duplicar, abrir, reglas y borrar. Sin emuladores lo saltea y lo dice.
+
+## Grupos y puentes a mano (14-dic-2026)
+- **Grupos** (`spec.groups`, como el escritorio): Mayúsculas / Ctrl + clic elige varios; «Agrupar» (Ctrl + G) y
+  «Desagrupar» (Ctrl + Mayúsculas + G) en la barra de herramientas abajo a la izquierda de la vista. `puente.agrupar` /
+  `desagrupar` / `mover_grupo` (este usa `core.groups.transform_group`: mover en mm, agrandar y girar desde el centro del
+  recuadro). La vista dibuja cada grupo como un solo `data-elemento="grupo:i"` con el recuadro de `group_frame`.
+- **Puentes a mano** (`spec.manual_bridges`, fracción del diseño): botón «Puentes a mano»; arrastrar de chapa a chapa
+  cruzando el calado; manijas en los extremos y en el medio; Mayúsculas = horizontal / vertical; Supr borra; Esc sale.
+  Ojo: la vista va desde la caja del dibujo (`bbox`), que puede no coincidir con el diseño (monograma: 90,7 vs 185 de
+  alto): por eso la respuesta trae `origen` y `diseno` para pasar de una a otro. Se guardan en el .sfg como el escritorio.
