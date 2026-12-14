@@ -79,3 +79,10 @@ Railway; tendrá su propio producto en Polar, su propio webhook y su propia base
   `firebase-app.js` / `firebase-auth.js` y cambia las direcciones de gstatic por `./`.
 - La prueba manda un ingreso con un correo que no existe y espera «El correo o la contraseña no coinciden.» (llega
   de identitytoolkit.googleapis.com, permitido en la nube). No crea cuentas. Google (ventana emergente) no se prueba.
+
+## Colores y pantalla de carga (14-dic-2026)
+- `estilos.css` usa la paleta «Azul» del escritorio (`app/ui/paleta.py`): acento #1f5fae, tarjetas #ecf1f7, Exportar en
+  ámbar (#ffbc37, clase `accion`), lienzo pizarra con grilla y la chapa clara (#e7eff3) como en la vista del escritorio.
+- Pantalla de carga (`#carga`): barra con % que sigue los pasos del worker (`PASOS_CARGA` en app.js: tramos y segundos
+  medidos; dentro de un paso avanza sola y frena antes del final). Se cierra justo antes de `signweb.listo = true`;
+  si falla el arranque muestra el error y «Recargar la página».
