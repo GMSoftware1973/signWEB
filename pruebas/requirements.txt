@@ -1,0 +1,9 @@
+# Para correr pruebas/prueba_navegador.py (mismas versiones que trae Pyodide 314.0.8)
+ezdxf==1.4.5
+fonttools==4.62.1
+numpy==2.4.6
+opencv-python-headless==4.11.0.86
+Pillow==12.2.0
+shapely==2.1.2
+uharfbuzz==0.57.0
+playwright

@@ -1,0 +1,22 @@
+{
+  "schema": "signforge/3",
+  "units": "mm",
+  "template": "monograma",
+  "text": "MR",
+  "width": 280,
+  "height": 185,
+  "thickness": 2.0,
+  "mounting_holes": false,
+  "font": "Pacifico",
+  "cap_height_mm": null,
+  "shaping": true,
+  "bridge_mode": "auto",
+  "bridge_width_mm": null,
+  "mode": "relief",
+  "subtitle": "",
+  "border": false,
+  "automatic_bridges": true,
+  "manual_bridges": [],
+  "hole_diameter_mm": null,
+  "tracking_percent": 0.0
+}

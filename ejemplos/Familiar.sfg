@@ -1,0 +1,22 @@
+{
+  "schema": "signforge/3",
+  "units": "mm",
+  "template": "familiar",
+  "text": "SERRANO",
+  "width": 560,
+  "height": 295,
+  "thickness": 2.0,
+  "mounting_holes": true,
+  "font": "Alfa Slab One",
+  "cap_height_mm": null,
+  "shaping": true,
+  "bridge_mode": "auto",
+  "bridge_width_mm": null,
+  "mode": "cutout",
+  "subtitle": "EST. 1998",
+  "border": true,
+  "automatic_bridges": true,
+  "manual_bridges": [],
+  "hole_diameter_mm": null,
+  "tracking_percent": 3
+}

@@ -1,0 +1,5 @@
+Copia sin cambios del motor de SignForge (core/, data/fonts, data/pictograms).
+Repositorio: GMSoftware1973/signforge
+Commit: d3a300e67eb7f4654511f3f9ba78c48152310b7d
+No editar acá: los cambios del motor se hacen en signforge y se vuelven a copiar con
+herramientas/sincronizar_motor.py.
