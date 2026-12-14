@@ -38,7 +38,7 @@ HUELLAS = {
 FIREBASE_VERSION = "13.5.0"
 FIREBASE_URL = f"https://registry.npmjs.org/firebase/-/firebase-{FIREBASE_VERSION}.tgz"
 FIREBASE_SHA512 = "9UzXCKt0Gei0zrrU5C0jGx8huEfgtcjGmKezd+a43QgPe0/E3IK4G5r8Pl76CbaurPuPFLV8N1xVK/IX+mPfkg=="
-FIREBASE_ARCHIVOS = ("firebase-app.js", "firebase-auth.js")
+FIREBASE_ARCHIVOS = ("firebase-app.js", "firebase-auth.js", "firebase-firestore-lite.js")
 
 
 def _firebase(destino: Path) -> None:
@@ -95,7 +95,7 @@ def _zip_motor(destino: Path) -> None:
 
 # Archivos que se piden con «?v=versión»: así el navegador nunca mezcla los de un despliegue anterior que tenga en
 # caché (GitHub Pages los deja 10 minutos) con los nuevos.
-CON_VERSION = ("index.html", "estilos.css", "app.js", "worker.js", "motor.zip", "cuentas.js")
+CON_VERSION = ("index.html", "estilos.css", "app.js", "worker.js", "motor.zip", "cuentas.js", "nube.js")
 
 
 def _poner_version() -> str:
@@ -103,7 +103,7 @@ def _poner_version() -> str:
     for nombre in CON_VERSION:
         huella.update((DIST / nombre).read_bytes())
     version = huella.hexdigest()[:12]
-    for nombre in ("index.html", "app.js", "worker.js", "cuentas.js"):
+    for nombre in ("index.html", "app.js", "worker.js", "cuentas.js", "nube.js"):
         ruta = DIST / nombre
         ruta.write_text(ruta.read_text(encoding="utf-8").replace("__VERSION__", version), encoding="utf-8")
     return version

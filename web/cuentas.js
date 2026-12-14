@@ -4,8 +4,8 @@
 
 import { initializeApp } from "./firebase/13.5.0/firebase-app.js";
 import {
-  GoogleAuthProvider, createUserWithEmailAndPassword, getAuth, onAuthStateChanged, sendEmailVerification,
-  sendPasswordResetEmail, signInWithEmailAndPassword, signInWithPopup, signOut,
+  GoogleAuthProvider, connectAuthEmulator, createUserWithEmailAndPassword, getAuth, onAuthStateChanged,
+  sendEmailVerification, sendPasswordResetEmail, signInWithEmailAndPassword, signInWithPopup, signOut,
 } from "./firebase/13.5.0/firebase-auth.js";
 
 const firebaseConfig = {
@@ -17,9 +17,15 @@ const firebaseConfig = {
   appId: "1:279731702686:web:cdb5d0eed12993ab55a48f",
 };
 
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
+// Para las pruebas: con «?emulador» y la página en esta misma PC, se usan los emuladores locales de Firebase
+// (pruebas/prueba_navegador.py). En la página publicada esto no hace nada.
+export const EMULADOR = new URLSearchParams(location.search).has("emulador")
+  && ["localhost", "127.0.0.1"].includes(location.hostname);
+
+export const app = initializeApp(EMULADOR ? { ...firebaseConfig, projectId: "demo-signweb" } : firebaseConfig);
+export const auth = getAuth(app);
 auth.languageCode = "es";  // correos de verificación y de contraseña en español
+if (EMULADOR) connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
 
 const $ = (sel) => document.querySelector(sel);
 const dialogo = $("#dialogo-cuenta");

@@ -626,6 +626,115 @@ def probar_cuenta(pagina) -> list[str]:
     return problemas
 
 
+EMULADOR = "http://127.0.0.1:8085/v1/projects/demo-signweb/databases/(default)/documents"
+
+
+def emulador_activo() -> bool:
+    import socket
+
+    with socket.socket() as conexion:
+        conexion.settimeout(.5)
+        return conexion.connect_ex(("127.0.0.1", 8085)) == 0 and socket.create_connection(("127.0.0.1", 9099), .5)
+
+
+def _documentos(ruta, token="owner"):
+    """Documentos de una colección en el emulador de Firestore («owner» saltea las reglas)."""
+    import urllib.error
+    import urllib.request
+
+    pedido = urllib.request.Request(f"{EMULADOR}/{ruta}", headers={"Authorization": f"Bearer {token}"})
+    try:
+        with urllib.request.urlopen(pedido, timeout=10) as respuesta:
+            return json.loads(respuesta.read()).get("documents", [])
+    except urllib.error.HTTPError as error:
+        return error.code
+
+
+def probar_nube(contexto, url) -> list[str]:
+    """«Mis diseños» contra los emuladores de Firebase (firebase emulators:start --only auth,firestore)."""
+    problemas = []
+
+    def revisar(condicion, texto):
+        if not condicion:
+            problemas.append("Mis diseños: " + texto)
+
+    from io import BytesIO
+
+    import numpy as np
+    from PIL import Image
+
+    pagina = contexto.new_page()
+    pagina.on("dialog", lambda d: d.accept())
+    pagina.goto(url + "?emulador")
+    esperar_motor(pagina)
+    pagina.evaluate("window.signweb.plantilla('rectangular')")
+    pagina.click("#btn-nube")
+    revisar(pagina.is_visible("#nube-fuera"), "sin cuenta no pide ingresar")
+    pagina.click("#nube-ingresar")
+    pagina.fill("#cuenta-correo", f"prueba{time.time_ns()}@ejemplo.com")
+    pagina.fill("#cuenta-clave", "secreta123")
+    pagina.click("#cuenta-crear")
+    pagina.wait_for_function("window.cuentas.usuario", timeout=30_000)
+    pagina.click("#dialogo-cuenta [data-cerrar]")
+    uid = pagina.evaluate("window.cuentas.usuario.uid")
+
+    # Diseño simple, desde la ventana.
+    pagina.click("#btn-nube")
+    pagina.fill("#nube-nombre", "Taller de prueba")
+    pagina.click("#nube-guardar")
+    pagina.wait_for_selector(".tarjeta-nube", timeout=30_000)
+    revisar("Guardado" in pagina.inner_text("#nube-aviso"), f"no avisó que guardó: {pagina.inner_text('#nube-aviso')!r}")
+    pagina.screenshot(path=str(SALIDA / "nube.png"))
+    pagina.click("#dialogo-nube [data-cerrar]")
+
+    # Con un logo de más de 900 000 caracteres: va aparte, en pedazos, y una sola vez aunque se guarde dos veces.
+    lienzo = np.full((1200, 1200, 3), 245, np.int16)
+    lienzo[300:900, 200:1000] = 20
+    lienzo += np.random.default_rng(1).integers(-4, 5, lienzo.shape)
+    imagen = BytesIO()
+    Image.fromarray(lienzo.clip(0, 255).astype("uint8")).save(imagen, "PNG")
+    archivo = SALIDA / "logo_grande.png"
+    archivo.write_bytes(imagen.getvalue())
+    pagina.click('[data-pestana="graficos"]')
+    pagina.set_input_files("#logo", str(archivo))
+    pagina.wait_for_function("window.signweb.datos.capas.length === 1", timeout=180_000)
+    pagina.evaluate("window.signweb.esperar()")
+    png = pagina.evaluate("""window.signweb.pedir('guardar_sfg')
+        .then((r) => JSON.parse(new TextDecoder().decode(r.bytes)).layers[0].png)""")
+    pagina.evaluate("window.nube.guardar(true)")
+    pagina.evaluate("window.nube.guardar(true)")
+    logos = _documentos(f"usuarios/{uid}/logos")
+    revisar(isinstance(logos, list) and len(logos) == 1, f"el logo no quedó una sola vez: {logos if isinstance(logos, int) else len(logos)}")
+    if isinstance(logos, list) and logos:
+        partes = int(logos[0]["fields"]["partes"]["integerValue"])
+        revisar(partes == -(-len(png) // 900_000) and partes >= 2, f"el logo de {len(png)} caracteres quedó en {partes} pedazos")
+    disenos = pagina.evaluate("window.nube.listar()")
+    revisar(len(disenos) == 3, f"hay {len(disenos)} diseños en vez de 3")
+    revisar(all(len(d["sfg"]) < 50_000 for d in disenos), "el logo quedó dentro del documento del diseño")
+    revisar(all(d["miniatura"].startswith("data:image/") for d in disenos), "falta la miniatura")
+
+    # Abrir trae el logo entero.
+    con_logo = next(d["id"] for d in disenos if d["logos"])
+    pagina.evaluate("window.signweb.plantilla('rectangular')")
+    pagina.evaluate("(id) => window.nube.abrir(id)", con_logo)
+    vuelto = pagina.evaluate("""window.signweb.pedir('guardar_sfg')
+        .then((r) => JSON.parse(new TextDecoder().decode(r.bytes)).layers[0]?.png)""")
+    revisar(vuelto == png, "al abrir, el logo no volvió igual")
+
+    # Reglas: otra cuenta no puede leer lo de esta.
+    token = pagina.evaluate("window.cuentas.token()")
+    revisar(_documentos(f"usuarios/{uid}/disenos", token) != 403, "la cuenta no puede leer lo suyo")
+    revisar(_documentos("usuarios/otra-persona/disenos", token) == 403, "las reglas dejan leer lo de otra cuenta")
+
+    # Borrar: el logo se va con el último diseño que lo usa.
+    for d in disenos:
+        pagina.evaluate("(id) => window.nube.borrar(id)", d["id"])
+    revisar(pagina.evaluate("window.nube.listar().then((l) => l.length)") == 0, "no se borraron los diseños")
+    revisar(_documentos(f"usuarios/{uid}/logos") == [], "quedó el logo después de borrar los diseños que lo usaban")
+    pagina.close()
+    return problemas
+
+
 def main() -> int:
     from armar import armar
 
@@ -664,6 +773,10 @@ def main() -> int:
             resultado["problemas"] += probar_interfaz(pagina)
             resultado["problemas"] += probar_graficos(pagina)
             resultado["problemas"] += probar_cuenta(pagina)
+            if emulador_activo():
+                resultado["problemas"] += probar_nube(contexto, url)
+            else:
+                print("Mis diseños: sin probar (no están los emuladores de Firebase en 8085 y 9099).")
             pagina.screenshot(path=str(SALIDA / "pagina.png"), full_page=True)
 
             # Segunda visita: Pyodide y las ruedas ya están en la caché del navegador.
