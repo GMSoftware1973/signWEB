@@ -148,5 +148,9 @@ Railway; tendrá su propio producto en Polar, su propio webhook y su propia base
   Mayúsculas. Dos dedos = pellizcar (zoom al punto medio) y mover la vista: se escucha en la fase de captura del
   `#lienzo` y el segundo dedo cancela el arrastre del primero. `touchstart` / `touchmove` con `preventDefault` y
   `gesturestart` (Safari) para que el navegador no agrande la página entera.
+- **Regla que crecía sin fin** (Android real de Max, 15-dic): el `<canvas>` de la regla tiene tamaño propio (sus píxeles
+  del aparato); con filas `1fr` agrandaba la fila de la grilla → `ResizeObserver` → lienzo más grande → … y el cartel
+  quedaba centrado fuera de la vista (lienzo vacío, regla en blanco). Arreglo: `contain: size` en `.regla` y filas /
+  columnas `minmax(0, 1fr)` en `.area`. En el emulador no aparecía solo: la prueba fuerza un lienzo de 6000 px.
 - Prueba `probar_tactil`: iPhone 13 emulado con toques de CDP (`Input.dispatchTouchEvent`). Safari / iOS real y
   Android real no se probaron.
