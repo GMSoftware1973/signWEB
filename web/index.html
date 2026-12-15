@@ -4,6 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SignWEB · Carteles calados para plasma, láser y CNC</title>
+  <meta name="theme-color" content="#1f5fae">
+  <meta name="description" content="Carteles calados para plasma, láser y CNC: diseñá y exportá DXF, SVG y PNG en el navegador.">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="iconos/icono-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="iconos/apple-touch-icon.png">
   <link rel="stylesheet" href="estilos.css?v=__VERSION__">
 </head>
 <body>
@@ -32,6 +37,7 @@
       </div>
     </nav>
     <p id="estado" role="status">Cargando el motor…</p>
+    <button id="btn-instalar" class="instalar" hidden title="Instalar SignWEB como una app en esta PC o celular"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10M8 10l4 4 4-4M5 19h14"/></svg><span class="largo">Instalar</span></button>
     <button id="btn-rendimiento" class="icono" title="Rendimiento" aria-label="Rendimiento"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4.5-6"/><path d="M6.5 13.5l1 .6M12 8.5v1.2M17.5 13.5l-1 .6"/></svg></button>
     <button id="btn-cuenta" class="cuenta" disabled>Ingresar</button>
   </header>
@@ -114,6 +120,10 @@
           </select>
         </label>
         <div class="campos" data-campos="bridge_width_mm=Puente (mm)"></div>
+        <h3>Datos para cotizar</h3>
+        <dl id="cotizar" class="cotizar"></dl>
+        <p class="nota">Salen de los mismos contornos del DXF. Una perforación por contorno cerrado. El peso es en acero (7,85 g/cm³).</p>
+        <button id="btn-copiar-cotizar" class="secundario" disabled>Copiar los datos</button>
       </details>
       </div>
 

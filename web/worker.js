@@ -34,6 +34,11 @@ function descargado() {
   };
 }
 
+// Direcciones que bajó el worker: la página se las pasa al service worker para guardarlas (ver sw.js).
+function recursos() {
+  return performance.getEntriesByType("resource").map((r) => r.name);
+}
+
 async function iniciar() {
   const base = new URL("./", self.location.href).href;
   pyodide = await medir("Python (Pyodide)", async () => {
@@ -51,14 +56,14 @@ async function iniciar() {
     pyodide.runPython("import sys; sys.path.insert(0, '/home/pyodide/signweb')");
     puente = pyodide.pyimport("puente");
   });
-  avisar("listo", { catalogo: JSON.parse(puente.catalogo()), descarga: descargado() });
+  avisar("listo", { catalogo: JSON.parse(puente.catalogo()), descarga: descargado(), recursos: recursos() });
 }
 
 async function cargarPaquete(nombre) {
   if (cargados.has(nombre)) return;
   const antes = descargado().red;
   await medir(`Carga extra: ${nombre}`, () => pyodide.loadPackage([nombre]));
-  avisar("descarga_extra", { paso: nombre, bytes: descargado().red - antes });
+  avisar("descarga_extra", { paso: nombre, bytes: descargado().red - antes, recursos: recursos() });
   cargados.add(nombre);
 }
 

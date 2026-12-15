@@ -416,3 +416,14 @@ dialog.rendimiento { width: min(460px, 92vw); }
 #lienzo { touch-action: none; }
 .corto { display: none; }
 .herramientas button[aria-pressed="true"]#btn-varios { background: #3f8ce6; }
+
+/* Datos para cotizar (hoja Corte) */
+.cotizar { display: grid; grid-template-columns: 1fr auto; gap: .25rem .8rem; margin: 0 0 .4rem; }
+.cotizar dt { color: var(--sub); }
+.cotizar dd { margin: 0; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cotizar + .nota { color: var(--sub); font-size: .75rem; margin: 0 0 .5rem; }
+
+/* Instalar como app (aparece solo si el navegador lo ofrece) */
+#btn-instalar { display: inline-flex; align-items: center; gap: .3rem; }
+#btn-instalar[hidden] { display: none; }
+#btn-instalar svg { width: 1.05rem; height: 1.05rem; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }

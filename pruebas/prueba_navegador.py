@@ -725,6 +725,99 @@ def probar_grupos_y_puentes(pagina) -> list[str]:
     return problemas
 
 
+CACHES_JS = """async () => {
+  const salida = {};
+  for (const nombre of await caches.keys()) {
+    salida[nombre] = (await (await caches.open(nombre)).keys()).map((r) => r.url);
+  }
+  return salida;
+}"""
+
+
+def probar_cotizar(pagina) -> list[str]:
+    """Datos para cotizar: que estén en la hoja Corte y que coincidan con lo que da el motor."""
+    problemas = []
+    r = pagina.evaluate("window.signweb.ultimo")
+    c = (r or {}).get("cotizar")
+    if not c:
+        return ["Cotizar: la respuesta del motor no trae los datos"]
+    if c["perforaciones"] != r["contornos"]:
+        problemas.append(f"Cotizar: {c['perforaciones']} perforaciones para {r['contornos']} contornos")
+    if not (0 < c["neta_mm2"] <= c["chapa_mm2"]):
+        problemas.append(f"Cotizar: chapa del cartel {c['neta_mm2']} y chapa necesaria {c['chapa_mm2']}")
+    if c["corte_mm"] < 2 * (c["chapa_ancho"] + c["chapa_alto"]) * .9:
+        problemas.append(f"Cotizar: {c['corte_mm']} mm de corte es menos que el borde del cartel")
+    filas = pagina.evaluate("[...document.querySelectorAll('#cotizar dt')].map((e) => e.textContent)")
+    if len(filas) != 5:
+        problemas.append(f"Cotizar: la hoja Corte muestra {filas}")
+    if "corte " not in pagina.inner_text("#datos"):
+        problemas.append("Cotizar: el largo de corte no aparece en la línea de datos")
+    return problemas
+
+
+def probar_cache(navegador, url: str, dist: Path) -> list[str]:
+    """Service worker: la segunda visita no baja nada, sin conexión carga igual y una versión nueva borra los
+    archivos «?v=» de la anterior."""
+    problemas = []
+
+    def revisar(condicion, texto):
+        if not condicion:
+            problemas.append("Caché: " + texto)
+
+    contexto = navegador.new_context()
+    pagina = contexto.new_page()
+    pagina.goto(url)
+    esperar_motor(pagina)
+    version = pagina.evaluate("[...document.scripts].map((s) => s.src).find((s) => s.includes('app.js'))")
+    version = version.split("v=")[1]
+    # Esperar que el service worker termine de guardar lo de la primera visita (lo hace por detrás).
+    guardado = {}
+    for _ in range(90):
+        guardado = pagina.evaluate(CACHES_JS)
+        pyodide = guardado.get("signweb-pyodide-314.0.8", [])
+        sitio = guardado.get("signweb-sitio", [])
+        if any(u.endswith("pyodide.asm.wasm") for u in pyodide) and any("/ruedas/" in u for u in sitio):
+            break
+        pagina.wait_for_timeout(1000)
+    revisar(any(u.endswith("pyodide.asm.wasm") for u in guardado.get("signweb-pyodide-314.0.8", [])),
+            f"no guardó Pyodide ({list(guardado)})")
+    revisar(any(f"motor.zip?v={version}" in u for u in guardado.get("signweb-sitio", [])), "no guardó el motor")
+
+    pagina.reload()
+    esperar_motor(pagina)
+    revisar(pagina.evaluate("!!navigator.serviceWorker.controller"), "la segunda visita no la atiende el service worker")
+    red = pagina.evaluate("window.signweb.descarga.red")
+    revisar(red < 50_000, f"la segunda visita bajó {red} bytes por la red")
+
+    contexto.set_offline(True)
+    pagina.reload()
+    esperar_motor(pagina)
+    pagina.wait_for_function("window.signweb.generado", timeout=60_000)
+    revisar(pagina.locator("#lienzo svg .elementos").count() == 1, "sin conexión no dibujó el cartel")
+    contexto.set_offline(False)
+
+    # Publicación nueva: otro sw.js con otra versión. Tiene que guardar la página nueva y borrar los «?v=» viejos.
+    sw = dist / "sw.js"
+    original = sw.read_text(encoding="utf-8")
+    try:
+        sw.write_text(original.replace(f'const VERSION = "{version}"', 'const VERSION = "prueba-nueva"'),
+                      encoding="utf-8")
+        pagina.evaluate("navigator.serviceWorker.getRegistration().then((r) => r.update())")
+        for _ in range(60):
+            urls = pagina.evaluate(CACHES_JS).get("signweb-sitio", [])
+            if any("v=prueba-nueva" in u for u in urls) and not any(f"v={version}" in u for u in urls):
+                break
+            pagina.wait_for_timeout(500)
+        urls = pagina.evaluate(CACHES_JS).get("signweb-sitio", [])
+        revisar(any("motor.zip?v=prueba-nueva" in u for u in urls), "la versión nueva no guardó sus archivos")
+        revisar(not any(f"v={version}" in u for u in urls), "quedaron archivos de la versión anterior")
+    finally:
+        sw.write_text(original, encoding="utf-8")
+    revisar(pagina.evaluate("!!document.querySelector('link[rel=manifest]')"), "falta el manifest")
+    contexto.close()
+    return problemas
+
+
 def probar_tactil(p, navegador, url) -> list[str]:
     """Celular (iPhone 13 emulado, con pantalla táctil): que entre sin correrse de costado, arrastrar con el dedo,
     pellizcar para acercar (y que el segundo dedo cancele el arrastre del primero) y agrupar con «Varios»."""
@@ -985,7 +1078,9 @@ def main() -> int:
             resultado["problemas"] += probar_graficos(pagina)
             resultado["problemas"] += probar_grupos_y_puentes(pagina)
             resultado["problemas"] += probar_cuenta(pagina)
+            resultado["problemas"] += probar_cotizar(pagina)
             resultado["problemas"] += probar_tactil(p, navegador, url)
+            resultado["problemas"] += probar_cache(navegador, url, dist)
             if emulador_activo():
                 resultado["problemas"] += probar_nube(contexto, url)
             else:

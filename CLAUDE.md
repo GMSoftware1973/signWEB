@@ -154,3 +154,20 @@ Railway; tendrá su propio producto en Polar, su propio webhook y su propia base
   columnas `minmax(0, 1fr)` en `.area`. En el emulador no aparecía solo: la prueba fuerza un lienzo de 6000 px.
 - Prueba `probar_tactil`: iPhone 13 emulado con toques de CDP (`Input.dispatchTouchEvent`). Safari / iOS real y
   Android real no se probaron.
+
+## Caché sin conexión, app instalable y datos para cotizar (15-dic-2026)
+- `web/sw.js` (service worker): dos cachés, `signweb-sitio` (lo del sitio) y `signweb-pyodide-314.0.8` (el CDN).
+  Lleva `__VERSION__` como el resto: **cada publicación es un service worker nuevo** que al instalarse baja la página y
+  los archivos `?v=versión` y al activarse borra los `?v=` de otras versiones (y cachés de otro Pyodide). Navegación =
+  primero la red (la copia guardada solo sin conexión); `?v=`, Pyodide, `firebase/13.5.0/` y `ruedas/` = primero la
+  caché (nunca cambian); fuentes, miniaturas y ejemplos = de la caché y se actualizan por detrás. Firebase (cuentas,
+  Firestore) no se toca. Si cambia la versión de Pyodide, cambiarla también en `sw.js`.
+- En la primera visita el SW todavía no atiende al worker: al terminar de cargar, la página le pasa las direcciones
+  que bajaron ella y el worker (`recursos` en el mensaje `listo` / `descarga_extra`) y el SW las guarda (salen de la
+  caché HTTP). Medido en Chromium: segunda visita 0 bytes por la red; sin conexión carga y dibuja. El arranque sigue en
+  ~6 s (lo domina iniciar Python), lo que se ahorra es la descarga.
+- Instalable: `manifest.webmanifest`, íconos en `web/iconos/` (`python herramientas/iconos.py`), botón «Instalar» que
+  aparece con `beforeinstallprompt` (Chrome / Edge / Android; Safari se instala desde «Compartir → Agregar a inicio»).
+- Datos para cotizar (`puente._cotizar`, hoja Corte + «Copiar los datos»): largo de corte = suma de los contornos del
+  DXF; perforaciones = un contorno cerrado cada una (incluye agujeros de fijación y el borde); chapa necesaria = caja del
+  dibujo; chapa del cartel = área de `material`; peso en acero 7,85 g/cm³.
