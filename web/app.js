@@ -10,6 +10,7 @@ const t0Pagina = performance.now();
 const $ = (sel, raiz = document) => raiz.querySelector(sel);
 const $$ = (sel, raiz = document) => [...raiz.querySelectorAll(sel)];
 const numero = new Intl.NumberFormat("es", { maximumFractionDigits: 2 });
+const metros = new Intl.NumberFormat("es", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const numeroFino = new Intl.NumberFormat("es", { maximumFractionDigits: 4, useGrouping: false });
 const GUARDADO = "signweb.diseno";
 // Campos que, vacíos, quedan en automático: el valor calculado se muestra como sugerencia.
@@ -298,6 +299,8 @@ function mostrarResultado(r) {
   const partes = [`${numero.format(r.ancho)} × ${numero.format(r.alto)} mm`];
   if (r.mayuscula_real) partes.push(`mayúscula ${numero.format(r.mayuscula_real)} mm`);
   partes.push(`${r.contornos} contornos`, `${r.puentes} puentes de ${numero.format(r.ancho_puente)} mm`);
+  if (r.cotizar) partes.push(`corte ${metros.format(r.cotizar.corte_mm / 1000)} m`);
+  mostrarCotizar(r.cotizar);
   $("#datos").textContent = partes.join(" · ");
   const lista = $("#avisos ul");
   lista.replaceChildren();
@@ -320,6 +323,46 @@ function mostrarResultado(r) {
   mostrarAutomaticos();
   window.signweb.generado = true;
   window.signweb.ultimo = r;
+}
+
+// ---------------------------------------------------------------- Datos para cotizar
+
+function textosCotizar(c) {
+  const m2 = new Intl.NumberFormat("es", { maximumFractionDigits: 4 });
+  return [
+    ["Largo de corte", `${metros.format(c.corte_mm / 1000)} m`],
+    ["Perforaciones", String(c.perforaciones)],
+    ["Chapa necesaria", `${numero.format(c.chapa_ancho)} × ${numero.format(c.chapa_alto)} mm (${m2.format(c.chapa_mm2 / 1e6)} m²)`],
+    ["Chapa del cartel", `${m2.format(c.neta_mm2 / 1e6)} m²`],
+    ["Peso en acero", `${numero.format(c.peso_acero_kg)} kg (${numero.format(c.espesor)} mm)`],
+  ];
+}
+
+function mostrarCotizar(c) {
+  const lista = $("#cotizar");
+  if (!lista) return;
+  lista.replaceChildren();
+  $("#btn-copiar-cotizar").disabled = !c;
+  if (!c) return;
+  for (const [nombre, valor] of textosCotizar(c)) {
+    const dt = document.createElement("dt");
+    const dd = document.createElement("dd");
+    dt.textContent = nombre;
+    dd.textContent = valor;
+    lista.append(dt, dd);
+  }
+}
+
+async function copiarCotizar() {
+  const c = ultimo?.cotizar;
+  if (!c) return;
+  const texto = textosCotizar(c).map(([n, v]) => `${n}: ${v}`).join("\n");
+  try {
+    await navigator.clipboard.writeText(texto);
+    estado("Datos para cotizar copiados.");
+  } catch {
+    estado("No se pudo copiar: el navegador no lo permitió.", true);
+  }
 }
 
 async function generar() {
@@ -1566,6 +1609,7 @@ worker.onmessage = async ({ data }) => {
     finDePaso(data.paso);
   } else if (data.tipo === "descarga_extra") {
     medir(`Descarga extra: ${data.paso}`, megas(data.bytes));
+    guardarParaLaProxima(data.recursos);
   } else if (data.tipo === "listo") {
     medir("Arranque total", segundos(performance.now() - t0Pagina));
     const red = performance.getEntriesByType("resource").reduce((s, r) => s + (r.transferSize || 0), 0) + data.descarga.red;
@@ -1578,6 +1622,7 @@ worker.onmessage = async ({ data }) => {
       return;
     }
     pasoDeCarga("Primer diseño");
+    guardarParaLaProxima(data.recursos);
     iniciarPagina().catch((error) => fallaInicio(error.message));
   } else if (data.tipo === "error_inicio") {
     fallaInicio(data.mensaje);
@@ -1611,6 +1656,7 @@ async function iniciarPagina() {
   $("#btn-marco").addEventListener("click", galeriaMarcos);
   $("#dialogo-galeria [data-cerrar]").addEventListener("click", () => $("#dialogo-galeria").close());
   $("#btn-deshacer").addEventListener("click", deshacer);
+  $("#btn-copiar-cotizar").addEventListener("click", copiarCotizar);
   $("#btn-rehacer").addEventListener("click", rehacer);
   document.addEventListener("keydown", (e) => {
     // En un campo de texto, Ctrl + Z es el del navegador (deshace lo que se está escribiendo).
@@ -1684,6 +1730,47 @@ async function iniciarPagina() {
   cerrarCarga();
   window.signweb.listo = true;
 }
+
+// ---------------------------------------------------------------- App instalable y caché (sw.js)
+
+// El service worker guarda Pyodide, las librerías y el motor para la próxima visita (y para usarla sin conexión).
+// Se registra apenas carga la página; en la primera visita todavía no atiende los pedidos del worker, así que al
+// terminar de cargar se le pasa la lista de lo que se bajó (sale de la caché HTTP, no se vuelve a bajar).
+const swListo = "serviceWorker" in navigator && location.protocol !== "file:"
+  ? navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch((error) => {
+    console.warn("No se pudo registrar el service worker:", error);
+    return null;
+  })
+  : Promise.resolve(null);
+
+async function guardarParaLaProxima(recursosWorker = []) {
+  const registro = await swListo;
+  if (!registro) return;
+  await navigator.serviceWorker.ready;
+  const activo = registro.active;
+  if (!activo) return;
+  const propios = performance.getEntriesByType("resource").map((r) => r.name);
+  activo.postMessage({ tipo: "guardar", urls: [location.href.split("#")[0], ...propios, ...recursosWorker] });
+}
+
+let pedidoInstalar = null;
+window.addEventListener("beforeinstallprompt", (evento) => {
+  evento.preventDefault();  // el botón propio de la barra en lugar del aviso del navegador
+  pedidoInstalar = evento;
+  $("#btn-instalar").hidden = false;
+});
+window.addEventListener("appinstalled", () => {
+  pedidoInstalar = null;
+  $("#btn-instalar").hidden = true;
+  estado("SignWEB quedó instalada como app.");
+});
+$("#btn-instalar").addEventListener("click", async () => {
+  if (!pedidoInstalar) return;
+  pedidoInstalar.prompt();
+  await pedidoInstalar.userChoice;
+  pedidoInstalar = null;
+  $("#btn-instalar").hidden = true;
+});
 
 // Para las pruebas automáticas (pruebas/prueba_navegador.py).
 window.signweb = {

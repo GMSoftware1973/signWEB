@@ -499,6 +499,24 @@ def _vista_svg(result) -> str:
             f'preserveAspectRatio="xMidYMid meet">{"".join(capas)}</svg>')
 
 
+DENSIDAD_ACERO = 7.85e-6  # kg / mm³ (7,85 g/cm³)
+
+
+def _cotizar(result, spec) -> dict:
+    """Datos para calcular tiempo y costo: los mismos contornos que salen en el DXF."""
+    x0, y0, x1, y1 = result.bbox
+    neta = result.material.area
+    return {
+        "corte_mm": round(sum(c.ring.length for c in result.cut_paths), 1),
+        "perforaciones": len(result.cut_paths),  # una por contorno cerrado (letras, islas, agujeros y el borde)
+        "chapa_ancho": round(x1 - x0, 1), "chapa_alto": round(y1 - y0, 1),
+        "chapa_mm2": round((x1 - x0) * (y1 - y0), 1),  # rectángulo de chapa que hace falta
+        "neta_mm2": round(neta, 1),  # lo que queda de chapa en el cartel terminado
+        "espesor": spec.thickness,
+        "peso_acero_kg": round(neta * spec.thickness * DENSIDAD_ACERO, 3),
+    }
+
+
 def _respuesta(result, ms) -> dict:
     x0, y0, x1, y1 = result.bbox
     spec = _estado["spec"]
@@ -512,6 +530,7 @@ def _respuesta(result, ms) -> dict:
         "alto_texto": round(result.text_height_mm, 2) if result.text_height_mm else None,
         "ancho_puente": round(result.bridge_width_mm, 2),
         "ancho_borde": round(min(spec.width, spec.height) * .016, 2),  # el automático del escritorio
+        "cotizar": _cotizar(result, spec),
         "diametro_agujero": round(result.hole_diameter_mm, 2) if result.hole_diameter_mm else None,
         "avisos": [{"codigo": issue.code, "texto": issue.message} for issue in result.issues],
         "bloqueo": result.export_blocker,

@@ -94,8 +94,9 @@ def _zip_motor(destino: Path) -> None:
 
 
 # Archivos que se piden con «?v=versión»: así el navegador nunca mezcla los de un despliegue anterior que tenga en
-# caché (GitHub Pages los deja 10 minutos) con los nuevos.
-CON_VERSION = ("index.html", "estilos.css", "app.js", "worker.js", "motor.zip", "cuentas.js", "nube.js")
+# caché (GitHub Pages los deja 10 minutos) con los nuevos. sw.js lleva la misma versión: cada publicación instala un
+# service worker nuevo, que borra de su caché los archivos «?v=» de las anteriores.
+CON_VERSION = ("index.html", "estilos.css", "app.js", "worker.js", "motor.zip", "cuentas.js", "nube.js", "sw.js")
 
 
 def _poner_version() -> str:
@@ -103,7 +104,7 @@ def _poner_version() -> str:
     for nombre in CON_VERSION:
         huella.update((DIST / nombre).read_bytes())
     version = huella.hexdigest()[:12]
-    for nombre in ("index.html", "app.js", "worker.js", "cuentas.js", "nube.js"):
+    for nombre in ("index.html", "app.js", "worker.js", "cuentas.js", "nube.js", "sw.js"):
         ruta = DIST / nombre
         ruta.write_text(ruta.read_text(encoding="utf-8").replace("__VERSION__", version), encoding="utf-8")
     return version
