@@ -25,13 +25,13 @@ from core.dxf import export_dxf
 from core.bridges import remap_component_bridges
 from core.figuras import FRAME_FAMILIES, artwork_viewport, in_viewport
 from extras_web import frame_shape
-from core.groups import remap_groups, remap_layer_states
+from core.groups import group_frame, remap_groups, remap_layer_states, transform_group
 from core.pictograms import GRUPOS, pictogram_placement
 from core.pipeline import generate
 from core.png import export_png
 from core.storage import load_project, save_project
 from core.svg import export_svg
-from core.spec import MAX_LOGO_PAYLOAD, LogoSpec, PictogramSpec, TextLayerSpec, graphic_key, layer_width_limits
+from core.spec import MAX_LOGO_PAYLOAD, ComponentGroup, LogoSpec, ManualBridge, PictogramSpec, TextLayerSpec, graphic_key, layer_width_limits
 from core.templates import TEMPLATES
 from core.typography import FONTS
 
@@ -103,7 +103,10 @@ def _datos() -> dict:
         datos[f"{k}_dx"], datos[f"{k}_dy"] = round(dx * 100, 6), round(dy * 100, 6)
     datos.update(template=spec.template, plantilla_nombre=plantilla.name, marco_plantilla=plantilla.frame,
                  tiene_adorno=plantilla.ornament is not None,
-                 capas_extra=0, capas=[])
+                 capas_extra=0, capas=[],
+                 # Puentes a mano: extremos como fracción del ancho y alto del diseño (como el escritorio).
+                 puentes_manuales=[[list(b.start), list(b.end)] for b in spec.manual_bridges],
+                 grupos=[list(g.members) for g in spec.groups])
     for i, capa in enumerate(spec.graphics):
         tipo = "logo" if isinstance(capa, LogoSpec) else "pictograma" if isinstance(capa, PictogramSpec) else "texto"
         nombre = (capa.name if tipo == "logo" else _nombre_pictograma(capa.icon) if tipo == "pictograma"
@@ -356,10 +359,69 @@ def cambiar(cambios_json: str) -> str:
             dy = float(cambios.get(f"{k}_dy", dy * 100)) / 100
             valores[f"{k}_offset"] = (dx, dy)
     valores.update(_cambios_de_capas(spec, cambios))
+    if "puentes_manuales" in cambios:
+        valores["manual_bridges"] = _puentes_manuales(cambios["puentes_manuales"])
     cantidad = valores.get("mounting_count", spec.mounting_count)
     if len(spec.mounting_diameters) > cantidad:
         valores["mounting_diameters"] = spec.mounting_diameters[:cantidad]
     _estado["spec"] = replace(spec, **valores)
+    _estado["result"] = None
+    return estado()
+
+
+def _puentes_manuales(lista):
+    if not isinstance(lista, list) or len(lista) > 200:
+        raise ValueError("La lista de puentes a mano es inválida.")
+    puentes = []
+    for par in lista:
+        if not isinstance(par, list) or len(par) != 2:
+            raise ValueError("La lista de puentes a mano es inválida.")
+        inicio, fin = (tuple(min(1.0, max(0.0, round(float(v), 6))) for v in punto) for punto in par)
+        if inicio != fin:
+            puentes.append(ManualBridge(inicio, fin))
+    return tuple(puentes)
+
+
+# ---------------------------------------------------------------- Grupos (como «Agrupar» del escritorio)
+
+def _resultado():
+    if _estado["result"] is None:
+        _estado["result"] = generate(_estado["spec"])
+    return _estado["result"]
+
+
+def agrupar(claves_json: str) -> str:
+    """Agrupa los elementos elegidos. Si alguno ya estaba en un grupo, ese grupo se deshace (como el escritorio)."""
+    claves = tuple(dict.fromkeys(json.loads(claves_json)))
+    spec = _estado["spec"]
+    result = _resultado()
+    visibles = set(dict(result.layout_frames)).difference(result.hidden_layers)
+    if len(claves) < 2 or not visibles.issuperset(claves):
+        raise ValueError("Elegí dos o más textos o gráficos visibles para agrupar.")
+    grupos = tuple(g for g in spec.groups if set(claves).isdisjoint(g.members))
+    _estado["spec"] = replace(spec, logo=None, layers=spec.graphics, groups=(*grupos, ComponentGroup(claves)))
+    _estado["result"] = None
+    return estado()
+
+
+def desagrupar(indice: int) -> str:
+    spec = _estado["spec"]
+    if not 0 <= indice < len(spec.groups):
+        raise ValueError("El grupo ya no está.")
+    _estado["spec"] = replace(spec, groups=(*spec.groups[:indice], *spec.groups[indice + 1:]))
+    _estado["result"] = None
+    return estado()
+
+
+def mover_grupo(indice: int, mm_x: float = 0, mm_y: float = 0, factor: float = 1, angulo: float = 0) -> str:
+    """Mueve (mm, y hacia arriba), agranda (factor desde el centro) o gira (°) todo el grupo junto."""
+    spec = _estado["spec"]
+    if not 0 <= indice < len(spec.groups):
+        raise ValueError("El grupo ya no está.")
+    result = _resultado()
+    ancho, alto = result.design_size
+    _estado["spec"] = transform_group(spec, result, indice, offset=(float(mm_x) / ancho, float(mm_y) / alto),
+                                      factor=float(factor), angle=float(angulo))
     _estado["result"] = None
     return estado()
 
@@ -407,14 +469,24 @@ def _vista_svg(result) -> str:
         capas.append('<g class="avisos">' + "".join(marcas) + "</g>")
     # Elementos que se pueden arrastrar con el mouse: su dibujo y su recuadro (para elegirlos y moverlos).
     marcos = dict(result.layout_frames)
-    elementos = []
+    puntos = lambda esquinas: " ".join(f"{x - x0:.3f},{y1 - y:.3f}" for x, y in esquinas)  # noqa: E731
+    grupo_de = {clave: i for i, g in enumerate(_estado["spec"].groups) for clave in g.members}
+    elementos, dibujos_grupo = [], {}
     for clave, forma in result.layout_artwork:
         movible = clave in COMPONENTES or clave == "logo" or clave.startswith("graphic:")
         if not movible or clave in result.hidden_layers or clave not in marcos:
             continue
-        esquinas = " ".join(f"{x - x0:.3f},{y1 - y:.3f}" for x, y in marcos[clave])
+        if clave in grupo_de:
+            dibujos_grupo.setdefault(grupo_de[clave], []).append(f'<path d="{_trazo(forma, x0, y1)}"/>')
+            continue
         elementos.append(f'<g data-elemento="{clave}"><path d="{_trazo(forma, x0, y1)}"/>'
-                         f'<polygon points="{esquinas}"/></g>')
+                         f'<polygon points="{puntos(marcos[clave])}"/></g>')
+    # Un grupo se elige, se mueve, se agranda y se gira entero: un solo recuadro para todos sus miembros.
+    for i, dibujos in dibujos_grupo.items():
+        esquinas = group_frame(result.layout_frames, _estado["spec"].groups[i])
+        if esquinas:
+            elementos.append(f'<g data-elemento="grupo:{i}" class="grupo">{"".join(dibujos)}'
+                             f'<polygon points="{puntos(esquinas)}"/></g>')
     # Perforaciones de fijación: cada una se elige y se arrastra sola (se mueve en mm, extras_web.py).
     for i, (_, agujero) in enumerate(result.mounting_holes):
         a0, b0, a1, b1 = agujero.bounds
@@ -445,6 +517,8 @@ def _respuesta(result, ms) -> dict:
         "bloqueo": result.export_blocker,
         "bloqueo_png": result.png_export_blocker,
         "svg": _vista_svg(result),
+        # Para pasar de la vista (mm, y hacia abajo, desde la caja del dibujo) al diseño (los puentes a mano).
+        "origen": [round(x0, 6), round(y1, 6)], "diseno": [float(v) for v in result.design_size],
     }
 
 

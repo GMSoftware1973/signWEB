@@ -188,6 +188,22 @@ details[open] { padding-bottom: .7rem; }
 #zoom-valor { min-width: 3.4rem; text-align: center; color: #b9c6cf; font-size: .8rem; font-variant-numeric: tabular-nums; }
 #zoom-ajustar { border-left: 1px solid #3c4b5e !important; border-radius: 0 6px 6px 0; font-weight: 600 !important; }
 #lienzo.paneando { cursor: grabbing; }
+.herramientas {
+  position: absolute; left: calc(24px + .6rem); bottom: .6rem; z-index: 2; display: flex; gap: 2px;
+  padding: 3px; border-radius: 9px; background: rgba(29, 39, 52, .88); box-shadow: 0 4px 14px rgba(0, 0, 0, .3);
+}
+.herramientas button { border: 0; background: transparent; color: #e6edf3; padding: .3rem .65rem; font-weight: 600; border-radius: 6px; }
+.herramientas button:hover:not(:disabled) { background: #3b4a5d; }
+.herramientas button:disabled { color: #6f7f8c; }
+.herramientas button[aria-pressed="true"] { background: var(--acento); color: #fff; }
+#btn-borrar-puente { color: #ffb4a8; }
+#lienzo.modo-puentes { cursor: crosshair; }
+#lienzo.modo-puentes .elementos, #lienzo.modo-puentes .elementos * { pointer-events: none !important; }
+#lienzo .elementos g.grupo:not(.elegido):not(:hover) polygon { stroke: var(--seleccion); stroke-opacity: .35; stroke-width: 1; stroke-dasharray: 2 3; vector-effect: non-scaling-stroke; }
+#lienzo .puentes-mano line { stroke: #ffbc37; stroke-width: 2; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
+#lienzo .puentes-mano circle { fill: #ffbc37; stroke: #273238; stroke-width: 1.2; vector-effect: non-scaling-stroke; cursor: grab; }
+#lienzo .puentes-mano g.elegido line { stroke: #fff; }
+#lienzo .puentes-mano g.elegido circle { fill: #fff; }
 #regla-x { border-bottom: 1px solid #3a4850; }
 #regla-y { border-right: 1px solid #3a4850; }
 #lienzo {

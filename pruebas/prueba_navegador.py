@@ -599,6 +599,132 @@ def probar_graficos(pagina) -> list[str]:
     return problemas
 
 
+def _caja(pagina, clave):
+    return pagina.locator(f'#lienzo [data-elemento="{clave}"] polygon').first.bounding_box()
+
+
+def _centro(caja):
+    return caja["x"] + caja["width"] / 2, caja["y"] + caja["height"] / 2
+
+
+def _arrastrar(pagina, desde, hasta, pasos=8):
+    pagina.mouse.move(*desde)
+    pagina.mouse.down()
+    pagina.mouse.move(*hasta, steps=pasos)
+    pagina.mouse.up()
+    pagina.wait_for_timeout(100)
+    pagina.evaluate("window.signweb.esperar()")
+
+
+def probar_grupos_y_puentes(pagina) -> list[str]:
+    """Agrupar con Mayúsculas + clic y mover el grupo; puentes a mano: dibujar, mover, borrar y deshacer."""
+    problemas = []
+
+    def revisar(condicion, texto):
+        if not condicion:
+            problemas.append("Grupos y puentes: " + texto)
+
+    datos = lambda clave: pagina.evaluate(f"window.signweb.datos[{clave!r}]")  # noqa: E731
+    pagina.evaluate("window.signweb.plantilla('familiar')")
+    pagina.evaluate("window.signweb.esperar()")
+
+    # Agrupar texto y subtítulo.
+    pagina.mouse.click(*_centro(_caja(pagina, "text")))
+    pagina.keyboard.down("Shift")
+    pagina.mouse.click(*_centro(_caja(pagina, "subtitle")))
+    pagina.keyboard.up("Shift")
+    revisar(pagina.is_enabled("#btn-agrupar"), "con dos elegidos, «Agrupar» sigue apagado")
+    pagina.click("#btn-agrupar")
+    pagina.evaluate("window.signweb.esperar()")
+    revisar(datos("grupos") == [["text", "subtitle"]], f"no quedó el grupo: {datos('grupos')}")
+    revisar(pagina.locator('#lienzo [data-elemento="grupo:0"]').count() == 1
+            and pagina.locator('#lienzo [data-elemento="text"]').count() == 0,
+            "la vista no muestra el grupo como un solo elemento")
+    revisar(pagina.is_visible("#btn-desagrupar"), "falta «Desagrupar» con el grupo elegido")
+    pagina.screenshot(path=str(SALIDA / "grupo.png"))
+
+    # Moverlo con el mouse: los dos se corren lo mismo.
+    antes = [datos(k) for k in ("text_dx", "subtitle_dx", "text_dy", "subtitle_dy")]
+    x, y = _centro(_caja(pagina, "grupo:0"))
+    _arrastrar(pagina, (x, y), (x + 60, y))
+    despues = [datos(k) for k in ("text_dx", "subtitle_dx", "text_dy", "subtitle_dy")]
+    corrido = [b - a for a, b in zip(antes, despues)]
+    revisar(corrido[0] > 1 and abs(corrido[0] - corrido[1]) < .05 and abs(corrido[2]) < .3 and abs(corrido[3]) < .3,
+            f"el grupo no se movió junto: {corrido}")
+
+    # Agrandarlo desde una esquina.
+    escalas = [datos(k) for k in ("text_scale_pct", "subtitle_scale_pct")]
+    esquina = pagina.locator('#lienzo .manijas [data-manija="escalar"]').nth(1).bounding_box()
+    ex, ey = _centro(esquina)
+    _arrastrar(pagina, (ex, ey), (ex + 25, ey - 12))
+    nuevas = [datos(k) for k in ("text_scale_pct", "subtitle_scale_pct")]
+    revisar(nuevas[0] > escalas[0] and abs(nuevas[0] / escalas[0] - nuevas[1] / escalas[1]) < .01,
+            f"el grupo no se agrandó parejo: {escalas} → {nuevas}")
+
+    # Flechas y separar.
+    dx = datos("text_dx")
+    pagina.keyboard.press("ArrowLeft")
+    pagina.evaluate("window.signweb.esperar()")
+    revisar(datos("text_dx") < dx, "las flechas no mueven el grupo")
+    pagina.click("#btn-desagrupar")
+    pagina.evaluate("window.signweb.esperar()")
+    revisar(datos("grupos") == [] and pagina.locator('#lienzo [data-elemento="text"]').count() == 1,
+            "«Desagrupar» no separó el grupo")
+    pagina.keyboard.press("Control+g")  # siguen elegidos los dos: Ctrl + G vuelve a agrupar
+    pagina.evaluate("window.signweb.esperar()")
+    revisar(datos("grupos") == [["text", "subtitle"]], "Ctrl + G no agrupó")
+    pagina.keyboard.press("Control+z")
+    pagina.evaluate("window.signweb.esperar()")
+    revisar(datos("grupos") == [], "deshacer no sacó el grupo")
+
+    # Puentes a mano sobre la «O» de un cartel con una sola letra: del lado de afuera a la isla del medio.
+    pagina.evaluate("window.signweb.plantilla('rectangular')")
+    pagina.evaluate("window.signweb.esperar()")
+    editar_como_persona(pagina, {"text": "O"})
+    pagina.evaluate("""() => { const c = document.querySelector('[data-campo="automatic_bridges"]');
+        if (c.checked) c.click(); }""")
+    pagina.wait_for_timeout(450)
+    pagina.evaluate("window.signweb.esperar()")
+    puentes_antes = pagina.evaluate("window.signweb.ultimo.puentes")
+    letra = _caja(pagina, "text")
+    medio_y = letra["y"] + letra["height"] / 2
+    inicio = (letra["x"] - 20, medio_y)
+    fin = (letra["x"] + letra["width"] / 2, medio_y)
+    pagina.click("#btn-puentes")
+    revisar(pagina.get_attribute("#btn-puentes", "aria-pressed") == "true", "no se activó el modo de puentes")
+    _arrastrar(pagina, inicio, fin)
+    lista = datos("puentes_manuales")
+    revisar(len(lista) == 1 and abs(lista[0][0][1] - lista[0][1][1]) < .02, f"no quedó el puente dibujado: {lista}")
+    ultimo = pagina.evaluate("window.signweb.ultimo")
+    invalidos = [a for a in ultimo["avisos"] if a["codigo"] == "MANUAL_BRIDGE_INVALID"]
+    revisar(ultimo["puentes"] == puentes_antes + 1 and not invalidos,
+            f"el puente no se aplicó: {puentes_antes} → {ultimo['puentes']} puentes, avisos {invalidos}")
+    pagina.screenshot(path=str(SALIDA / "puente_a_mano.png"))
+
+    # Mover el puente entero desde su manija del medio (sigue cruzando el trazo de la letra).
+    medio = pagina.locator('#lienzo .puentes-mano [data-extremo="2"]').first.bounding_box()
+    mx, my = _centro(medio)
+    _arrastrar(pagina, (mx, my), (mx, my + 8))
+    movido = datos("puentes_manuales")
+    revisar(len(movido) == 1 and movido[0][0][1] < lista[0][0][1], f"el puente no se movió: {lista} → {movido}")
+
+    # Un puente que no cruza nada avisa; Supr lo borra; Esc sale del modo.
+    _arrastrar(pagina, (letra["x"] - 60, letra["y"] - 5), (letra["x"] - 30, letra["y"] - 5))
+    avisos = pagina.evaluate("window.signweb.ultimo.avisos.map(a => a.codigo)")
+    revisar("MANUAL_BRIDGE_INVALID" in avisos, f"un puente que no cruza el calado no avisa: {avisos}")
+    revisar(pagina.is_visible("#btn-borrar-puente"), "falta «Borrar puente» con un puente elegido")
+    pagina.keyboard.press("Delete")
+    pagina.evaluate("window.signweb.esperar()")
+    revisar(len(datos("puentes_manuales")) == 1, "Supr no borró el puente elegido")
+    pagina.keyboard.press("Escape")
+    revisar(pagina.get_attribute("#btn-puentes", "aria-pressed") == "false"
+            and pagina.locator("#lienzo .puentes-mano").count() == 0, "Esc no terminó el modo de puentes")
+    sfg = pagina.evaluate("window.signweb.pedir('guardar_sfg').then((r) => new TextDecoder().decode(r.bytes))")
+    revisar('"manual_bridges"' in sfg and "signweb" not in json.loads(sfg),
+            "el .sfg no guarda los puentes a mano como el escritorio")
+    return problemas
+
+
 def probar_cuenta(pagina) -> list[str]:
     """Ingreso: el botón, el diálogo y un error real del servidor de Firebase (sin crear cuentas)."""
     problemas = []
@@ -772,6 +898,7 @@ def main() -> int:
             resultado["mediciones_pagina"] = pagina.evaluate("window.signweb.mediciones")
             resultado["problemas"] += probar_interfaz(pagina)
             resultado["problemas"] += probar_graficos(pagina)
+            resultado["problemas"] += probar_grupos_y_puentes(pagina)
             resultado["problemas"] += probar_cuenta(pagina)
             if emulador_activo():
                 resultado["problemas"] += probar_nube(contexto, url)

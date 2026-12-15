@@ -73,6 +73,9 @@ const OPERACIONES = {
     return JSON.parse(puente.agregar_logo(nombre, bytes));
   },
   borrar_capa: (indice) => JSON.parse(puente.borrar_capa(indice)),
+  agrupar: (claves) => JSON.parse(puente.agrupar(JSON.stringify(claves))),
+  desagrupar: (indice) => JSON.parse(puente.desagrupar(indice)),
+  mover_grupo: (indice, x, y, factor, angulo) => JSON.parse(puente.mover_grupo(indice, x, y, factor, angulo)),
   corregir: (permitir) => JSON.parse(puente.corregir(Boolean(permitir))),
   async generar() {
     let salida = JSON.parse(puente.generar());
