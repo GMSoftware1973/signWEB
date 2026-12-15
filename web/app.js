@@ -402,9 +402,13 @@ const rehacer = () => volverA(rehacerPila, deshacerPila, "Rehecho.");
 // los otros elementos (8 px); con Mayúsculas se mueve en un solo eje y sin imán.
 const SVG = "http://www.w3.org/2000/svg";
 const IMAN_PX = 8;
+// Con el dedo, las manijas son más grandes y la de giro queda más lejos.
+const tactil = () => matchMedia("(pointer: coarse)").matches;
+const MANIJA_PX = () => (tactil() ? 11 : 5);
 const ESCALA = [5, 400];
 let elegido = null;
 let elegidos = [];  // con Mayúsculas o Ctrl + clic se eligen varios (para agrupar)
+let variosActivo = false;  // botón «Elegir varios» (pantallas táctiles)
 let arrastre = null;
 
 const svgLienzo = () => $("#lienzo svg");
@@ -425,7 +429,7 @@ function manijaGiro(c) {
   const arriba = medio(c[0], c[1]);
   const abajo = medio(c[2], c[3]);
   const largo = Math.max(distancia(arriba, abajo), 1e-6);
-  const separacion = 24 / pxPorMm();
+  const separacion = (tactil() ? 40 : 24) / pxPorMm();
   return { base: arriba, punta: { x: arriba.x + (arriba.x - abajo.x) * separacion / largo,
                                   y: arriba.y + (arriba.y - abajo.y) * separacion / largo } };
 }
@@ -435,7 +439,7 @@ function dibujarManijas() {
   const c = elegido && esquinas(elegido);
   const svg = svgLienzo();
   if (!c || !svg || esAgujero(elegido) || elegidos.length > 1) return;  // perforación: solo se mueve
-  const r = 5 / pxPorMm();
+  const r = MANIJA_PX() / pxPorMm();
   const capa = document.createElementNS(SVG, "g");
   capa.setAttribute("class", "manijas");
   const giro = manijaGiro(c);
@@ -611,7 +615,7 @@ function armarArrastre() {
     if (e.button !== 0 || !svgLienzo() || modoPuentes) return;
     const manija = e.target.closest("[data-manija]");
     const g = manija ? grupoDe(elegido) : e.target.closest("[data-elemento]");
-    if (!manija && g && (e.shiftKey || e.ctrlKey || e.metaKey) && !esAgujero(g.dataset.elemento)) {
+    if (!manija && g && (e.shiftKey || e.ctrlKey || e.metaKey || variosActivo) && !esAgujero(g.dataset.elemento)) {
       alternarEleccion(g.dataset.elemento);  // elegir varios (para agrupar), sin mover
       return;
     }
@@ -704,6 +708,7 @@ async function agrupar() {
   const claves = agrupables();
   if (claves.length < 2 || modoPuentes) return;
   if (await operar("agrupar", claves)) {
+    variosActivo = false;
     elegido = `grupo:${datos.grupos.length - 1}`;
     elegidos = [elegido];
     marcarElegido();
@@ -730,6 +735,8 @@ function actualizarHerramientas() {
   $("#btn-desagrupar").hidden = !grupo;
   $("#btn-desagrupar").disabled = modoPuentes;
   $("#btn-puentes").setAttribute("aria-pressed", String(modoPuentes));
+  $("#btn-varios").setAttribute("aria-pressed", String(variosActivo));
+  $("#btn-varios").disabled = modoPuentes;
   $("#btn-borrar-puente").hidden = !modoPuentes || puenteElegido === null;
   $("#lienzo").classList.toggle("modo-puentes", modoPuentes);
 }
@@ -755,7 +762,7 @@ function dibujarPuentesMano() {
   if (!modoPuentes || !svg || !ultimo?.diseno) return;
   const capa = document.createElementNS(SVG, "g");
   capa.setAttribute("class", "puentes-mano");
-  const r = 5 / pxPorMm();
+  const r = MANIJA_PX() / pxPorMm();
   const dibujar = ([a, b], i) => {
     const [p, q] = [aVista(a), aVista(b)];
     const g = document.createElementNS(SVG, "g");
@@ -803,6 +810,7 @@ function armarPuentes() {
   $("#btn-puentes").addEventListener("click", () => modoDePuentes(!modoPuentes));
   $("#btn-borrar-puente").addEventListener("click", borrarPuente);
   $("#btn-agrupar").addEventListener("click", agrupar);
+  $("#btn-varios").addEventListener("click", () => { variosActivo = !variosActivo; actualizarHerramientas(); });
   $("#btn-desagrupar").addEventListener("click", desagrupar);
   lienzo.addEventListener("pointerdown", (e) => {
     if (!modoPuentes || e.button !== 0 || !svgLienzo() || !ultimo?.diseno) return;
@@ -1389,6 +1397,73 @@ function armarZoom() {
   });
   // Arrastrar el fondo (fuera de los textos y gráficos) mueve la vista. También con el botón del medio.
   let paneo = null;
+
+  // Dos dedos: pellizcar acerca y aleja (al punto medio de los dedos) y correrlos mueve la vista. Se escucha en la
+  // fase de captura para ganarle al arrastre de elementos y de puentes: el segundo dedo cancela lo que hacía el primero.
+  const dedos = new Map();
+  let pellizco = null;
+  const medioDedos = () => {
+    const [a, b] = [...dedos.values()];
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) };
+  };
+  const cancelarArrastres = () => {
+    if (arrastre) {
+      arrastre.g.removeAttribute("transform");
+      $("#lienzo .manijas")?.removeAttribute("transform");
+      arrastre.g.classList.remove("arrastrando");
+      arrastre = null;
+      dibujarGuias([]);
+    }
+    if (trazo) { trazo = null; dibujarPuentesMano(); }
+    paneo = null;
+    lienzo.classList.remove("paneando");
+  };
+  lienzo.addEventListener("pointerdown", (e) => {
+    if (e.pointerType !== "touch") return;
+    if (e.isPrimary) { dedos.clear(); pellizco = null; }  // primer dedo de un toque nuevo: nada viejo colgado
+    dedos.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (dedos.size === 2 && svgLienzo()) {
+      cancelarArrastres();
+      pellizco = medioDedos();
+      for (const id of dedos.keys()) { try { lienzo.setPointerCapture(id); } catch { /* ya soltado */ } }
+    }
+    if (pellizco) { e.preventDefault(); e.stopImmediatePropagation(); }
+  }, { capture: true });
+  lienzo.addEventListener("pointermove", (e) => {
+    if (!dedos.has(e.pointerId)) return;
+    dedos.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (!pellizco) return;
+    e.stopImmediatePropagation();
+    if (dedos.size < 2) return;
+    const ahora = medioDedos();
+    if (vista.cx === null) { vista.cx = ultimo.ancho / 2; vista.cy = ultimo.alto / 2; }
+    const mm = 1 / pxPorMm();
+    vista.cx -= (ahora.x - pellizco.x) * mm;
+    vista.cy -= (ahora.y - pellizco.y) * mm;
+    if (pellizco.d > 0 && ahora.d > 0) {
+      const p = new DOMPoint(ahora.x, ahora.y).matrixTransform(svgLienzo().getScreenCTM().inverse());
+      zoom(ahora.d / pellizco.d, { x: p.x, y: p.y });
+    } else {
+      aplicarZoom();
+    }
+    pellizco = ahora;
+  }, { capture: true });
+  const soltarDedo = (e) => {
+    if (!dedos.delete(e.pointerId)) return;
+    if (pellizco) {
+      e.stopImmediatePropagation();
+      if (!dedos.size) pellizco = null;  // hasta levantar todos los dedos no se empieza a arrastrar otra cosa
+      else pellizco = { ...pellizco, d: 0 };
+    }
+  };
+  // Que el navegador no agrande la página entera ni la desplace con los dedos sobre el dibujo (Safari no respeta
+  // siempre `touch-action`): el pellizco lo maneja la página.
+  for (const tipo of ["touchstart", "touchmove"]) {
+    lienzo.addEventListener(tipo, (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+  }
+  lienzo.addEventListener("gesturestart", (e) => e.preventDefault());
+  lienzo.addEventListener("pointerup", soltarDedo, { capture: true });
+  lienzo.addEventListener("pointercancel", soltarDedo, { capture: true });
   lienzo.addEventListener("pointerdown", (e) => {
     if (!svgLienzo() || (modoPuentes || e.target.closest("[data-elemento], [data-manija]")) && e.button !== 1) return;
     if (e.button !== 0 && e.button !== 1) return;

@@ -725,6 +725,81 @@ def probar_grupos_y_puentes(pagina) -> list[str]:
     return problemas
 
 
+def probar_tactil(p, navegador, url) -> list[str]:
+    """Celular (iPhone 13 emulado, con pantalla táctil): que entre sin correrse de costado, arrastrar con el dedo,
+    pellizcar para acercar (y que el segundo dedo cancele el arrastre del primero) y agrupar con «Varios»."""
+    problemas = []
+
+    def revisar(condicion, texto):
+        if not condicion:
+            problemas.append("Celular: " + texto)
+
+    contexto = navegador.new_context(**p.devices["iPhone 13"])
+    pagina = contexto.new_page()
+    pagina.goto(url)
+    esperar_motor(pagina)
+    pagina.wait_for_timeout(600)  # que se vaya la pantalla de carga
+    cdp = contexto.new_cdp_session(pagina)
+
+    def tocar(tipo, *puntos):
+        cdp.send("Input.dispatchTouchEvent", {"type": tipo, "touchPoints": [
+            {"x": x, "y": y, "id": i} for i, (x, y) in enumerate(puntos)]})
+
+    def deslizar(desde, hasta, pasos=8):
+        tocar("touchStart", desde)
+        for k in range(1, pasos + 1):
+            tocar("touchMove", (desde[0] + (hasta[0] - desde[0]) * k / pasos, desde[1] + (hasta[1] - desde[1]) * k / pasos))
+        tocar("touchEnd")
+        pagina.wait_for_timeout(100)
+        pagina.evaluate("window.signweb.esperar()")
+
+    ancho = pagina.evaluate("[document.documentElement.scrollWidth, innerWidth]")
+    revisar(ancho[0] <= ancho[1], f"la página se sale de costado: {ancho[0]} px en {ancho[1]}")
+    lienzo = pagina.locator("#lienzo").bounding_box()
+    revisar(lienzo["height"] >= 250, f"el dibujo queda muy chico: {lienzo['height']:.0f} px de alto")
+    revisar(pagina.is_visible("#btn-varios"), "falta «Varios» en la pantalla táctil")
+    pagina.screenshot(path=str(SALIDA / "celular.png"))
+
+    # Arrastrar el texto con el dedo.
+    dx = pagina.evaluate("window.signweb.datos.text_dx")
+    x, y = _centro(_caja(pagina, "text"))
+    deslizar((x, y), (x + 40, y))
+    revisar(pagina.evaluate("window.signweb.datos.text_dx") > dx + 1, "arrastrar con el dedo no mueve el texto")
+
+    # Pellizcar: el primer dedo sobre el texto, el segundo cancela el arrastre y los dos acercan.
+    dx = pagina.evaluate("window.signweb.datos.text_dx")
+    x, y = _centro(_caja(pagina, "text"))
+    tocar("touchStart", (x - 20, y))
+    tocar("touchMove", (x - 30, y))
+    tocar("touchStart", (x - 30, y), (x + 20, y))
+    for k in range(1, 9):
+        tocar("touchMove", (x - 30 - 8 * k, y), (x + 20 + 8 * k, y))
+    tocar("touchEnd")
+    pagina.wait_for_timeout(500)
+    pagina.evaluate("window.signweb.esperar()")
+    zoom = pagina.evaluate("parseInt(document.querySelector('#zoom-valor').textContent)")
+    revisar(zoom > 150, f"pellizcar no acercó: {zoom} %")
+    revisar(pagina.evaluate("window.signweb.datos.text_dx") == dx, "pellizcar movió el texto")
+    pagina.tap("#zoom-ajustar")
+
+    # Agrupar con «Varios» (sin Mayúsculas).
+    pagina.evaluate("window.signweb.plantilla('familiar')")
+    pagina.evaluate("window.signweb.esperar()")
+    caja = pagina.locator("#lienzo").bounding_box()
+    pagina.touchscreen.tap(caja["x"] + 8, caja["y"] + caja["height"] / 2)  # tocar el fondo: no queda nada elegido
+    pagina.tap("#btn-varios")
+    pagina.touchscreen.tap(*_centro(_caja(pagina, "text")))
+    pagina.touchscreen.tap(*_centro(_caja(pagina, "subtitle")))
+    revisar(pagina.is_enabled("#btn-agrupar"), "con «Varios» y dos toques, «Agrupar» sigue apagado")
+    pagina.tap("#btn-agrupar")
+    pagina.evaluate("window.signweb.esperar()")
+    revisar(pagina.evaluate("window.signweb.datos.grupos") == [["text", "subtitle"]], "«Varios» + «Agrupar» no agrupó")
+    revisar(pagina.get_attribute("#btn-varios", "aria-pressed") == "false", "«Varios» quedó prendido después de agrupar")
+    pagina.screenshot(path=str(SALIDA / "celular_grupo.png"))
+    contexto.close()
+    return problemas
+
+
 def probar_cuenta(pagina) -> list[str]:
     """Ingreso: el botón, el diálogo y un error real del servidor de Firebase (sin crear cuentas)."""
     problemas = []
@@ -900,6 +975,7 @@ def main() -> int:
             resultado["problemas"] += probar_graficos(pagina)
             resultado["problemas"] += probar_grupos_y_puentes(pagina)
             resultado["problemas"] += probar_cuenta(pagina)
+            resultado["problemas"] += probar_tactil(p, navegador, url)
             if emulador_activo():
                 resultado["problemas"] += probar_nube(contexto, url)
             else:

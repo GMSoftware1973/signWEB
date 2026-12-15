@@ -16,8 +16,8 @@
       <label class="boton archivo apagado" id="btn-abrir">Abrir…
         <input id="abrir" type="file" accept=".sfg,application/json" disabled>
       </label>
-      <button id="btn-guardar" disabled>Guardar .sfg</button>
-      <button id="btn-nube" class="nube" disabled title="Guardar y abrir diseños en tu cuenta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.1 4.5 4.5 0 0 0 7 18z"/></svg>Mis diseños</button>
+      <button id="btn-guardar" disabled>Guardar<span class="largo"> .sfg</span></button>
+      <button id="btn-nube" class="nube" disabled title="Guardar y abrir diseños en tu cuenta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.1 4.5 4.5 0 0 0 7 18z"/></svg><span class="largo">Mis diseños</span></button>
       <div class="menu" id="menu-exportar">
         <button id="btn-exportar" class="accion" disabled aria-haspopup="true" aria-expanded="false">Exportar ▾</button>
         <div class="desplegable" role="menu" hidden>
@@ -142,9 +142,10 @@
           <button id="zoom-ajustar" title="Ajustar a la pantalla (0)">Ajustar</button>
         </div>
         <div class="herramientas" role="toolbar" aria-label="Herramientas del dibujo">
+          <button id="btn-varios" aria-pressed="false" title="Tocá varios textos o gráficos para elegirlos juntos"><span class="largo">Elegir varios</span><span class="corto">Varios</span></button>
           <button id="btn-agrupar" title="Agrupar los elegidos (Ctrl + G). Para elegir varios: Mayúsculas + clic." disabled>Agrupar</button>
           <button id="btn-desagrupar" title="Separar el grupo (Ctrl + Mayúsculas + G)" hidden>Desagrupar</button>
-          <button id="btn-puentes" aria-pressed="false" title="Dibujar puentes a mano: arrastrá de chapa a chapa cruzando el calado">Puentes a mano</button>
+          <button id="btn-puentes" aria-pressed="false" title="Dibujar puentes a mano: arrastrá de chapa a chapa cruzando el calado">Puentes<span class="largo"> a mano</span></button>
           <button id="btn-borrar-puente" title="Borrar el puente elegido (Supr)" hidden>Borrar puente</button>
         </div>
         <div id="lienzo" tabindex="0" title="Arrastrá un texto o el adorno para moverlo (con Mayúsculas, en un solo eje y sin imán). Las esquinas cambian el tamaño y el punto de arriba lo gira (con Mayúsculas, de a 15°). Las flechas lo mueven 1 mm (con Mayúsculas, 10 mm). Mayúsculas + clic elige varios para agruparlos. La rueda del mouse acerca y aleja; arrastrando el fondo se mueve la vista."><p class="vacio">Cargando el motor de SignForge…</p></div>

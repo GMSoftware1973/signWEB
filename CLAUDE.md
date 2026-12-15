@@ -138,3 +138,15 @@ Railway; tendrá su propio producto en Polar, su propio webhook y su propia base
   cruzando el calado; manijas en los extremos y en el medio; Mayúsculas = horizontal / vertical; Supr borra; Esc sale.
   Ojo: la vista va desde la caja del dibujo (`bbox`), que puede no coincidir con el diseño (monograma: 90,7 vs 185 de
   alto): por eso la respuesta trae `origen` y `diseno` para pasar de una a otro. Se guardan en el .sfg como el escritorio.
+
+## Celular y tablet (15-dic-2026)
+- Hasta 900 px de ancho: el dibujo arriba, las 8 pestañas en una fila y la hoja abajo (panel 42 % del alto; 34 % en el
+  celular); la página no se desplaza (`100dvh`). Hasta 480 px: textos cortos (`.largo` se esconde, `.corto` aparece),
+  pestañas solo con ícono, sin leyenda ni Rendimiento, avisos de dos renglones con desplazamiento (si no, se comían el
+  dibujo: con avisos el lienzo bajaba a 147 px).
+- Táctil (`pointer: coarse`): manijas de 11 px (5 con mouse) y la de giro a 40 px; botón «Varios» = elegir varios sin
+  Mayúsculas. Dos dedos = pellizcar (zoom al punto medio) y mover la vista: se escucha en la fase de captura del
+  `#lienzo` y el segundo dedo cancela el arrastre del primero. `touchstart` / `touchmove` con `preventDefault` y
+  `gesturestart` (Safari) para que el navegador no agrande la página entera.
+- Prueba `probar_tactil`: iPhone 13 emulado con toques de CDP (`Input.dispatchTouchEvent`). Safari / iOS real y
+  Android real no se probaron.
