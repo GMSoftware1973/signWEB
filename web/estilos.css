@@ -173,11 +173,13 @@ details[open] { padding-bottom: .7rem; }
 }
 .datos { margin: 0 0 .5rem; color: var(--sub); }
 .area {
-  flex: 1; min-height: 0; display: grid; grid-template-columns: 24px 1fr; grid-template-rows: 22px 1fr;
+  flex: 1; min-height: 0; display: grid; grid-template-columns: 24px minmax(0, 1fr); grid-template-rows: 22px minmax(0, 1fr);
   border-radius: 8px; overflow: clip; background: #293238;
 }
 .esquina-regla { display: grid; place-items: center; font-size: .65rem; color: #8b9aa5; border-right: 1px solid #3a4850; border-bottom: 1px solid #3a4850; }
-.regla { width: 100%; height: 100%; display: block; }
+/* `contain: size`: el tamaño del lienzo de la regla (en píxeles del aparato) no agranda la grilla. Sin esto, en un
+   celular real la regla crecía, la fila crecía con ella y el cartel quedaba centrado fuera de la vista. */
+.regla { width: 100%; height: 100%; display: block; min-width: 0; min-height: 0; contain: size; }
 .area { position: relative; }
 .zoom {
   position: absolute; right: .6rem; bottom: .6rem; z-index: 2; display: flex; align-items: center; gap: 2px;
@@ -376,7 +378,7 @@ dialog.rendimiento { width: min(460px, 92vw); }
   .pestanas button { aspect-ratio: auto; padding: 5px 2px; gap: 2px; font-size: .62rem; border-radius: 7px; }
   .pestanas svg { width: 22px; height: 22px; }
   .datos { margin-bottom: .3rem; font-size: .8rem; }
-  .area { grid-template-columns: 20px 1fr; grid-template-rows: 18px 1fr; }
+  .area { grid-template-columns: 20px minmax(0, 1fr); grid-template-rows: 18px minmax(0, 1fr); }
   #lienzo { padding: .6rem; }
   .leyenda { gap: .6rem; font-size: .72rem; }
   .leyenda .ayuda-arrastre { display: none; }

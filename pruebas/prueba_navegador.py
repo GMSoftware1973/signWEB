@@ -758,6 +758,16 @@ def probar_tactil(p, navegador, url) -> list[str]:
     lienzo = pagina.locator("#lienzo").bounding_box()
     revisar(lienzo["height"] >= 250, f"el dibujo queda muy chico: {lienzo['height']:.0f} px de alto")
     revisar(pagina.is_visible("#btn-varios"), "falta «Varios» en la pantalla táctil")
+    # En un Android real la regla vertical crecía sin fin (su lienzo en píxeles del aparato agrandaba la fila) y el
+    # cartel quedaba fuera de la vista. Se fuerza un lienzo enorme y la regla no tiene que cambiar de tamaño.
+    alto_regla = pagina.evaluate("""async () => { const r = document.querySelector('#regla-y');
+        const antes = r.getBoundingClientRect().height; r.height = 6000;
+        await new Promise((f) => setTimeout(f, 300));
+        return [antes, r.getBoundingClientRect().height]; }""")
+    revisar(abs(alto_regla[0] - alto_regla[1]) < 1, f"la regla agranda la vista: {alto_regla}")
+    svg = pagina.locator("#lienzo svg").bounding_box()
+    revisar(svg and svg["y"] >= lienzo["y"] - 1 and svg["y"] + svg["height"] <= lienzo["y"] + lienzo["height"] + 1,
+            f"el dibujo queda fuera de la vista: {svg} en {lienzo}")
     pagina.screenshot(path=str(SALIDA / "celular.png"))
 
     # Arrastrar el texto con el dedo.
